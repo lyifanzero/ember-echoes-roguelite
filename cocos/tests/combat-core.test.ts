@@ -1,4 +1,4 @@
-import { EMBER_REPEATER } from '../assets/scripts/core/config';
+import { EMBER_REPEATER } from '../assets/scripts/content/content-registry';
 import { CombatSimulation } from '../assets/scripts/core/CombatSimulation';
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -9,6 +9,29 @@ function assert(condition: unknown, message: string): asserts condition {
 
 function approximatelyEqual(actual: number, expected: number, tolerance = 0.0001): boolean {
   return Math.abs(actual - expected) <= tolerance;
+}
+
+function deterministicSummary(seed: number, equipment: string[]) {
+  const simulation = new CombatSimulation({ seed, equipment });
+  for (let frame = 0; frame < 360; frame++) {
+    const angle = frame < 120 ? 0 : frame < 240 ? Math.PI / 2 : Math.PI;
+    simulation.update(1 / 60, { x: Math.cos(angle), y: Math.sin(angle) });
+  }
+  const eventCount = simulation.consumeEvents().length;
+  return {
+    seed,
+    equipment,
+    elapsed: Number(simulation.stats.elapsed.toFixed(4)),
+    kills: simulation.stats.kills,
+    shotsFired: simulation.stats.shotsFired,
+    hits: simulation.stats.hits,
+    damageDealt: Number(simulation.stats.damageDealt.toFixed(3)),
+    damageTaken: Number(simulation.stats.damageTaken.toFixed(3)),
+    hp: Number(simulation.player.hp.toFixed(3)),
+    enemies: simulation.enemyCount,
+    projectiles: simulation.projectileCount,
+    eventCount,
+  };
 }
 
 {
@@ -88,6 +111,59 @@ function approximatelyEqual(actual: number, expected: number, tolerance = 0.0001
   simulation.spawnEnemy('charger', 220, 0);
   simulation.update(0.01, { x: 0, y: 0 });
   assert(simulation.projectileCount === 2, 'twin arc should fire two physical projectiles');
+}
+
+{
+  const actual = JSON.stringify([
+    deterministicSummary(0xa100123, ['ember-repeater', 'star-ring-blade']),
+    deterministicSummary(0xa100456, ['twin-arc', 'pulse-coil']),
+    deterministicSummary(0xa100789, ['sentry-node', 'crystal-shield']),
+  ]);
+  const expected = JSON.stringify([
+    {
+      seed: 0xa100123,
+      equipment: ['ember-repeater', 'star-ring-blade'],
+      elapsed: 6,
+      kills: 5,
+      shotsFired: 16,
+      hits: 16,
+      damageDealt: 285.199,
+      damageTaken: 12,
+      hp: 88,
+      enemies: 5,
+      projectiles: 0,
+      eventCount: 39,
+    },
+    {
+      seed: 0xa100456,
+      equipment: ['twin-arc', 'pulse-coil'],
+      elapsed: 6,
+      kills: 4,
+      shotsFired: 16,
+      hits: 13,
+      damageDealt: 200,
+      damageTaken: 24,
+      hp: 76,
+      enemies: 6,
+      projectiles: 3,
+      eventCount: 40,
+    },
+    {
+      seed: 0xa100789,
+      equipment: ['sentry-node', 'crystal-shield'],
+      elapsed: 6,
+      kills: 1,
+      shotsFired: 7,
+      hits: 6,
+      damageDealt: 54,
+      damageTaken: 6,
+      hp: 94,
+      enemies: 9,
+      projectiles: 1,
+      eventCount: 15,
+    },
+  ]);
+  assert(actual === expected, 'fixed seed combat summaries must remain equivalent after system splitting');
 }
 
 console.log('Cocos combat core test passed: targeting, precision, pools, enemies, four attacks and deployment.');

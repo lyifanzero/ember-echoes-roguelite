@@ -1,0 +1,277 @@
+import {
+  A0_CONTRACT,
+  ARENA,
+  EMBER_REPEATER,
+  ENEMIES,
+  STAR_RING_BLADE,
+} from '../../content/content-registry';
+import { FixedPool } from '../FixedPool';
+import { clamp, distanceSquared, normalized, SeededRandom } from '../math';
+import type { CombatSnapshot } from '../contracts/snapshots';
+import type {
+  CombatEvent,
+  CombatOptions,
+  CombatStats,
+  EnemyKind,
+  EnemyState,
+  PlayerState,
+  ProjectileState,
+  TurretState,
+  Vec2Value,
+} from '../types';
+
+export class CombatWorld {
+  public readonly player: PlayerState;
+  public readonly stats: CombatStats;
+  public readonly enemies: FixedPool<EnemyState>;
+  public readonly projectiles: FixedPool<ProjectileState>;
+  public readonly random: SeededRandom;
+  public readonly autoSpawn: boolean;
+  public readonly events: CombatEvent[] = [];
+  public readonly durationSeconds: number;
+  public readonly moveSpeed: number;
+  public readonly precision: number;
+  public readonly damageMultiplier: number;
+  public readonly fireRateMultiplier: number;
+  public readonly damageReduction: number;
+  public readonly equipment: Set<string>;
+  public readonly enemyHealthMultiplier: number;
+  public readonly enemySpeedMultiplier: number;
+  public readonly spawnRateMultiplier: number;
+  public readonly turrets: TurretState[] = [];
+  public nextEntityId = 1;
+  public shootCooldown = 0;
+  public twinCooldown = 0;
+  public pulseCooldown = 0.5;
+  public deployCooldown = 0.8;
+  public spawnCooldown = 0;
+  public orbitAngle = 0;
+
+  public constructor(options: CombatOptions = {}) {
+    this.autoSpawn = options.autoSpawn ?? true;
+    this.random = new SeededRandom(options.seed);
+    this.durationSeconds = options.durationSeconds ?? A0_CONTRACT.durationSeconds;
+    this.moveSpeed = options.moveSpeed ?? 210;
+    this.precision = options.precision ?? 0.78;
+    this.damageMultiplier = options.damageMultiplier ?? 1;
+    this.fireRateMultiplier = options.fireRateMultiplier ?? 1;
+    this.damageReduction = clamp(options.damageReduction ?? 0, 0, 0.8);
+    this.equipment = new Set(options.equipment ?? [EMBER_REPEATER.id, STAR_RING_BLADE.id]);
+    this.enemyHealthMultiplier = options.enemyHealthMultiplier ?? 1;
+    this.enemySpeedMultiplier = options.enemySpeedMultiplier ?? 1;
+    this.spawnRateMultiplier = options.spawnRateMultiplier ?? 1;
+    this.enemies = new FixedPool(options.enemyCapacity ?? A0_CONTRACT.enemyCapacity, () => this.makeEnemy());
+    this.projectiles = new FixedPool(options.projectileCapacity ?? A0_CONTRACT.projectileCapacity, () => this.makeProjectile());
+    this.player = {
+      x: 0,
+      y: 0,
+      radius: 18,
+      hp: options.maxHp ?? 100,
+      maxHp: options.maxHp ?? 100,
+      invulnerability: 0,
+    };
+    this.stats = {
+      elapsed: 0,
+      kills: 0,
+      shotsFired: 0,
+      hits: 0,
+      damageDealt: 0,
+      damageTaken: 0,
+    };
+  }
+
+  public spawnEnemy(kind: EnemyKind, x: number, y: number): EnemyState | null {
+    const config = ENEMIES.find((enemy) => enemy.id === kind) ?? ENEMIES[0];
+    return this.enemies.acquire((enemy) => {
+      enemy.id = this.nextEntityId++;
+      enemy.kind = kind;
+      enemy.phase = 'approach';
+      enemy.x = x;
+      enemy.y = y;
+      enemy.radius = config.radius;
+      enemy.hp = config.maxHp * this.enemyHealthMultiplier;
+      enemy.maxHp = config.maxHp * this.enemyHealthMultiplier;
+      enemy.speed = config.speed * this.enemySpeedMultiplier;
+      enemy.contactDamage = config.contactDamage;
+      enemy.contactCooldown = 0;
+      enemy.phaseTimer = 0;
+      enemy.vx = 0;
+      enemy.vy = 0;
+      enemy.orbitHitCooldown = 0;
+    });
+  }
+
+  public spawnAtEdge(kind: EnemyKind): void {
+    const side = Math.floor(this.random.next() * 4);
+    const halfWidth = ARENA.width / 2 - 12;
+    const halfHeight = ARENA.height / 2 - 12;
+    const alongX = this.random.range(-halfWidth, halfWidth);
+    const alongY = this.random.range(-halfHeight, halfHeight);
+    if (side === 0) this.spawnEnemy(kind, alongX, halfHeight);
+    if (side === 1) this.spawnEnemy(kind, halfWidth, alongY);
+    if (side === 2) this.spawnEnemy(kind, alongX, -halfHeight);
+    if (side === 3) this.spawnEnemy(kind, -halfWidth, alongY);
+  }
+
+  public findNearestEnemy(range: number): EnemyState | null {
+    return this.findNearestEnemyFrom(this.player, range);
+  }
+
+  public findNearestEnemyFrom(origin: Vec2Value, range: number): EnemyState | null {
+    const maximumDistance = range * range;
+    let nearest: EnemyState | null = null;
+    let nearestDistance = maximumDistance;
+    this.enemies.forEachActive((enemy) => {
+      const distance = distanceSquared(origin, enemy);
+      if (distance < nearestDistance) {
+        nearestDistance = distance;
+        nearest = enemy;
+      }
+    });
+    return nearest;
+  }
+
+  public fireProjectile(
+    origin: Vec2Value,
+    target: Vec2Value,
+    speed: number,
+    damage: number,
+    lifetime: number,
+    radius: number,
+  ): ProjectileState | null {
+    const direction = normalized({ x: target.x - origin.x, y: target.y - origin.y });
+    const projectile = this.projectiles.acquire((item) => {
+      item.id = this.nextEntityId++;
+      item.x = origin.x;
+      item.y = origin.y;
+      item.radius = radius;
+      item.vx = direction.x * speed;
+      item.vy = direction.y * speed;
+      item.damage = damage;
+      item.remainingLife = lifetime;
+    });
+    if (projectile) {
+      this.stats.shotsFired++;
+      this.events.push({ type: 'shot', x: projectile.x, y: projectile.y });
+    }
+    return projectile;
+  }
+
+  public damageEnemy(enemy: EnemyState, damage: number): void {
+    enemy.hp -= damage;
+    this.stats.damageDealt += damage;
+    this.events.push({ type: 'hit', x: enemy.x, y: enemy.y, damage, enemyId: enemy.id });
+    if (enemy.hp > 0) {
+      return;
+    }
+    this.stats.kills++;
+    this.events.push({ type: 'enemy-killed', x: enemy.x, y: enemy.y, enemyId: enemy.id });
+    this.enemies.release(enemy);
+  }
+
+  public damagePlayer(damage: number): void {
+    if (this.player.invulnerability > 0) {
+      return;
+    }
+    const appliedDamage = damage * (1 - this.damageReduction);
+    this.player.hp = Math.max(0, this.player.hp - appliedDamage);
+    this.player.invulnerability = 0.55;
+    this.stats.damageTaken += appliedDamage;
+    this.events.push({ type: 'player-hit', damage: appliedDamage });
+  }
+
+  public sampleRepeaterDamage(): number {
+    const precisionFloor = EMBER_REPEATER.damageMin
+      + (EMBER_REPEATER.damageMax - EMBER_REPEATER.damageMin) * this.precision;
+    return this.random.range(precisionFloor, EMBER_REPEATER.damageMax) * this.damageMultiplier;
+  }
+
+  public getOrbitBlades(): Vec2Value[] {
+    if (!this.equipment.has(STAR_RING_BLADE.id)) {
+      return [];
+    }
+    const blades: Vec2Value[] = [];
+    for (let index = 0; index < STAR_RING_BLADE.bladeCount; index++) {
+      const angle = this.orbitAngle + (Math.PI * 2 * index) / STAR_RING_BLADE.bladeCount;
+      blades.push({
+        x: this.player.x + Math.cos(angle) * STAR_RING_BLADE.radius,
+        y: this.player.y + Math.sin(angle) * STAR_RING_BLADE.radius,
+      });
+    }
+    return blades;
+  }
+
+  public snapshot(): CombatSnapshot {
+    const enemies: Array<CombatSnapshot['enemies'][number]> = [];
+    const projectiles: Array<CombatSnapshot['projectiles'][number]> = [];
+    this.enemies.forEachActive((enemy) => {
+      enemies.push({
+        id: enemy.id,
+        kind: enemy.kind,
+        phase: enemy.phase,
+        x: enemy.x,
+        y: enemy.y,
+        radius: enemy.radius,
+        hp: enemy.hp,
+        maxHp: enemy.maxHp,
+      });
+    });
+    this.projectiles.forEachActive((projectile) => {
+      projectiles.push({
+        id: projectile.id,
+        x: projectile.x,
+        y: projectile.y,
+        radius: projectile.radius,
+        vx: projectile.vx,
+        vy: projectile.vy,
+      });
+    });
+    return {
+      player: { ...this.player },
+      enemies,
+      projectiles,
+      turrets: this.turrets.map((turret) => ({ ...turret })),
+      orbitBlades: this.getOrbitBlades(),
+      stats: { ...this.stats },
+      durationSeconds: this.durationSeconds,
+      enemyCount: this.enemies.activeCount,
+      projectileCount: this.projectiles.activeCount,
+      equipment: [...this.equipment] as CombatSnapshot['equipment'],
+    };
+  }
+
+  private makeEnemy(): EnemyState {
+    return {
+      active: false,
+      id: 0,
+      kind: 'scavenger',
+      phase: 'approach',
+      x: 0,
+      y: 0,
+      radius: 0,
+      hp: 0,
+      maxHp: 0,
+      speed: 0,
+      contactDamage: 0,
+      contactCooldown: 0,
+      phaseTimer: 0,
+      vx: 0,
+      vy: 0,
+      orbitHitCooldown: 0,
+    };
+  }
+
+  private makeProjectile(): ProjectileState {
+    return {
+      active: false,
+      id: 0,
+      x: 0,
+      y: 0,
+      radius: 0,
+      vx: 0,
+      vy: 0,
+      damage: 0,
+      remainingLife: 0,
+    };
+  }
+}

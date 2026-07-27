@@ -1,0 +1,46 @@
+import { STAR_RING_BLADE } from '../../../content/content-registry';
+import { distanceSquared } from '../../math';
+import type { CombatWorld } from '../CombatWorld';
+
+export class CollisionSystem {
+  public static applyEnemyContact(world: CombatWorld): void {
+    world.enemies.forEachActive((enemy) => {
+      const touchRadius = enemy.radius + world.player.radius;
+      if (enemy.contactCooldown <= 0 && distanceSquared(enemy, world.player) <= touchRadius * touchRadius) {
+        enemy.contactCooldown = 0.7;
+        world.damagePlayer(enemy.contactDamage);
+      }
+    });
+  }
+
+  public static applyProjectileHits(world: CombatWorld): void {
+    world.projectiles.forEachActive((projectile) => {
+      const hitEnemy = world.enemies.findActive((enemy) => {
+        const hitRadius = enemy.radius + projectile.radius;
+        return distanceSquared(enemy, projectile) <= hitRadius * hitRadius;
+      });
+      if (!hitEnemy) {
+        return;
+      }
+      world.projectiles.release(projectile);
+      world.stats.hits++;
+      world.damageEnemy(hitEnemy, projectile.damage);
+    });
+  }
+
+  public static applyOrbitBladeHits(world: CombatWorld): void {
+    if (!world.equipment.has(STAR_RING_BLADE.id)) return;
+    const blades = world.getOrbitBlades();
+    world.enemies.forEachActive((enemy) => {
+      if (enemy.orbitHitCooldown > 0) {
+        return;
+      }
+      const hitRadius = enemy.radius + STAR_RING_BLADE.bladeRadius;
+      if (blades.some((blade) => distanceSquared(enemy, blade) <= hitRadius * hitRadius)) {
+        enemy.orbitHitCooldown = STAR_RING_BLADE.repeatHitInterval;
+        world.damageEnemy(enemy, STAR_RING_BLADE.damage * world.damageMultiplier);
+      }
+    });
+  }
+}
+

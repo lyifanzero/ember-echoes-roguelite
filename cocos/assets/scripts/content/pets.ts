@@ -1,0 +1,47 @@
+import type { PetDefinition } from '../core/contracts/content-schema';
+
+export const PETS: readonly PetDefinition[] = Object.freeze([
+  {
+    id: 'cat-scout',
+    name: '猫 · 瞭望员',
+    role: '精准侦察',
+    description: '稳定命中弱点，适合单发与远程武器。',
+    advantage: '精准 82% · 伤害 +8%',
+    limitation: '最大生命 -12',
+    maxHp: 88,
+    moveSpeed: 218,
+    precision: 0.82,
+    damageMultiplier: 1.08,
+    damageReduction: 0,
+    luck: 0.04,
+  },
+  {
+    id: 'dog-warden',
+    name: '犬 · 舱外卫士',
+    role: '工程守护',
+    description: '能承受更高压力，适合护盾与部署构筑。',
+    advantage: '最大生命 +28 · 减伤 12%',
+    limitation: '移动速度 -8%',
+    maxHp: 128,
+    moveSpeed: 193,
+    precision: 0.68,
+    damageMultiplier: 0.96,
+    damageReduction: 0.12,
+    luck: 0.02,
+  },
+  {
+    id: 'rabbit-scavenger',
+    name: '兔 · 拾荒航手',
+    role: '幸运机动',
+    description: '更容易发现密封物资箱，以机动换取容错。',
+    advantage: '移动 +14% · 幸运 +22%',
+    limitation: '最大生命 -20',
+    maxHp: 80,
+    moveSpeed: 240,
+    precision: 0.7,
+    damageMultiplier: 1,
+    damageReduction: 0,
+    luck: 0.22,
+  },
+]);
+
