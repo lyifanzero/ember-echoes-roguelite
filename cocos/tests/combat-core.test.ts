@@ -64,4 +64,30 @@ function approximatelyEqual(actual: number, expected: number, tolerance = 0.0001
   assert(simulation.stats.kills === 1, 'the combined loadout should kill the test enemy');
 }
 
-console.log('Cocos combat core test passed: targeting, precision, pools, enemies and weapons.');
+{
+  const simulation = new CombatSimulation({
+    autoSpawn: false,
+    seed: 3,
+    equipment: ['sentry-node'],
+  });
+  simulation.spawnEnemy('scavenger', 120, 0);
+  for (let frame = 0; frame < 180; frame++) {
+    simulation.update(1 / 60, { x: 0, y: 0 });
+  }
+  let turretCount = 0;
+  simulation.visitTurrets(() => turretCount++);
+  assert(turretCount > 0, 'sentry equipment should deploy a visible fixed turret');
+  assert(simulation.stats.shotsFired > 0, 'the deployed turret should independently auto-target enemies');
+}
+
+{
+  const simulation = new CombatSimulation({
+    autoSpawn: false,
+    equipment: ['twin-arc'],
+  });
+  simulation.spawnEnemy('charger', 220, 0);
+  simulation.update(0.01, { x: 0, y: 0 });
+  assert(simulation.projectileCount === 2, 'twin arc should fire two physical projectiles');
+}
+
+console.log('Cocos combat core test passed: targeting, precision, pools, enemies, four attacks and deployment.');

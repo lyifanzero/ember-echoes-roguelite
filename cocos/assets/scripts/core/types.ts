@@ -51,6 +51,12 @@ export interface CombatStats {
   damageTaken: number;
 }
 
+export interface TurretState extends Vec2Value {
+  id: number;
+  cooldown: number;
+  remainingLife: number;
+}
+
 export type CombatEvent =
   | { type: 'shot'; x: number; y: number }
   | { type: 'hit'; x: number; y: number; damage: number; enemyId: number }
@@ -62,4 +68,15 @@ export interface CombatOptions {
   seed?: number;
   enemyCapacity?: number;
   projectileCapacity?: number;
+  durationSeconds?: number;
+  maxHp?: number;
+  moveSpeed?: number;
+  precision?: number;
+  damageMultiplier?: number;
+  fireRateMultiplier?: number;
+  damageReduction?: number;
+  equipment?: string[];
+  enemyHealthMultiplier?: number;
+  enemySpeedMultiplier?: number;
+  spawnRateMultiplier?: number;
 }

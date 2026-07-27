@@ -37,6 +37,38 @@ export const STAR_RING_BLADE = Object.freeze({
   repeatHitInterval: 0.32,
 });
 
+export const TWIN_ARC = Object.freeze({
+  id: 'twin-arc',
+  name: '双弧短铳',
+  attackInterval: 0.82,
+  projectileSpeed: 590,
+  projectileLife: 1.25,
+  projectileRadius: 5,
+  range: 560,
+  damage: 12,
+  muzzleOffset: 11,
+});
+
+export const PULSE_COIL = Object.freeze({
+  id: 'pulse-coil',
+  name: '脉冲线圈',
+  attackInterval: 2.8,
+  radius: 150,
+  damage: 22,
+});
+
+export const SENTRY_NODE = Object.freeze({
+  id: 'sentry-node',
+  name: '折叠自动炮塔',
+  deployInterval: 12,
+  lifetime: 18,
+  maximumCount: 2,
+  attackInterval: 0.72,
+  range: 340,
+  projectileSpeed: 520,
+  damage: 9,
+});
+
 export const ENEMY_CONFIG = Object.freeze({
   scavenger: Object.freeze({
     maxHp: 34,
