@@ -1,1 +1,13 @@
-{"ver":"4.0.24","importer":"typescript","imported":true,"uuid":"a0c0c013-3a88-4a01-9f90-0a0b0c0d0013","files":[],"subMetas":{},"userData":{"moduleId":"project:///assets/scripts/core/math.js","importerSettings":7,"simulateGlobals":[]}}
+{
+  "ver": "4.0.24",
+  "importer": "typescript",
+  "imported": true,
+  "uuid": "6130c328-8ea5-4785-b825-36c06dfcb530",
+  "files": [],
+  "subMetas": {},
+  "userData": {
+    "moduleId": "project:///assets/scripts/core/math.js",
+    "importerSettings": 7,
+    "simulateGlobals": []
+  }
+}

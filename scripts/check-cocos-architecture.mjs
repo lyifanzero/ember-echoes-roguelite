@@ -1,0 +1,80 @@
+import { readFile, readdir } from 'node:fs/promises';
+import path from 'node:path';
+
+const root = path.resolve(import.meta.dirname, '..');
+const scriptsRoot = path.join(root, 'cocos', 'assets', 'scripts');
+const assetsRoot = path.join(root, 'cocos', 'assets');
+const violations = [];
+
+async function collectFiles(directory, predicate) {
+  const entries = await readdir(directory, { withFileTypes: true });
+  const files = [];
+  for (const entry of entries) {
+    const absolute = path.join(directory, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...await collectFiles(absolute, predicate));
+    } else if (predicate(absolute)) {
+      files.push(absolute);
+    }
+  }
+  return files;
+}
+
+function relative(file) {
+  return path.relative(root, file).replaceAll('\\', '/');
+}
+
+const pureDirectories = ['core', 'content', 'application']
+  .map((name) => path.join(scriptsRoot, name));
+
+for (const directory of pureDirectories) {
+  try {
+    const files = await collectFiles(directory, (file) => file.endsWith('.ts'));
+    for (const file of files) {
+      const source = await readFile(file, 'utf8');
+      if (/from\s+['"]cc['"]|require\s*\(\s*['"]cc['"]\s*\)/.test(source)) {
+        violations.push(`${relative(file)} imports the Cocos runtime from a pure TypeScript layer.`);
+      }
+      if (/\bMath\.random\s*\(|\bDate\.now\s*\(/.test(source)) {
+        violations.push(`${relative(file)} uses non-deterministic global time or randomness.`);
+      }
+    }
+  } catch (error) {
+    if (error?.code !== 'ENOENT') throw error;
+  }
+}
+
+const metaFiles = await collectFiles(assetsRoot, (file) => file.endsWith('.meta'));
+const uuidOwners = new Map();
+for (const file of metaFiles) {
+  let metadata;
+  try {
+    metadata = JSON.parse(await readFile(file, 'utf8'));
+  } catch {
+    violations.push(`${relative(file)} is not valid JSON.`);
+    continue;
+  }
+  if (!metadata.uuid) continue;
+  const existing = uuidOwners.get(metadata.uuid);
+  if (existing) {
+    violations.push(`duplicate Cocos UUID ${metadata.uuid}: ${relative(existing)} and ${relative(file)}.`);
+  } else {
+    uuidOwners.set(metadata.uuid, file);
+  }
+}
+
+try {
+  await readFile(path.join(root, 'cocos', 'settings', 'v2', 'packages', 'cocos-service.json'));
+  violations.push('cocos/settings/v2/packages/cocos-service.json is local generated service state and must not be committed.');
+} catch (error) {
+  if (error?.code !== 'ENOENT') throw error;
+}
+
+if (violations.length > 0) {
+  console.error('Cocos architecture guard failed:');
+  for (const violation of violations) console.error(`- ${violation}`);
+  process.exit(1);
+}
+
+console.log(`Cocos architecture guard passed: ${metaFiles.length} unique asset UUIDs and pure deterministic core layers.`);
+
