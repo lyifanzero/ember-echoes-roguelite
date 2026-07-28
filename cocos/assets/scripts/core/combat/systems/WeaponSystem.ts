@@ -46,6 +46,8 @@ export class WeaponSystem {
     const projectile = world.fireProjectile(
       world.player,
       target,
+      EMBER_REPEATER.id,
+      0,
       EMBER_REPEATER.projectileSpeed,
       world.sampleRepeaterDamage(),
       EMBER_REPEATER.projectileLife,
@@ -73,6 +75,8 @@ export class WeaponSystem {
       const shot = world.fireProjectile(
         origin,
         target,
+        TWIN_ARC.id,
+        0,
         TWIN_ARC.projectileSpeed,
         TWIN_ARC.damage * world.damageMultiplier,
         TWIN_ARC.projectileLife,
@@ -91,12 +95,12 @@ export class WeaponSystem {
     world.enemies.forEachActive((enemy) => {
       const range = PULSE_COIL.radius + enemy.radius;
       if (distanceSquared(enemy, world.player) <= range * range) {
-        world.damageEnemy(enemy, PULSE_COIL.damage * world.damageMultiplier);
+        world.damageEnemy(enemy, PULSE_COIL.damage * world.damageMultiplier, PULSE_COIL.id, 0);
         hit = true;
       }
     });
     if (hit) {
-      world.events.push({ type: 'shot', x: world.player.x, y: world.player.y });
+      world.events.push({ type: 'shot', x: world.player.x, y: world.player.y, weaponId: PULSE_COIL.id, sourceId: 0 });
       world.pulseCooldown = PULSE_COIL.attackInterval / world.fireRateMultiplier;
     }
   }
@@ -128,6 +132,8 @@ export class WeaponSystem {
       const shot = world.fireProjectile(
         turret,
         target,
+        SENTRY_NODE.id,
+        turret.id,
         SENTRY_NODE.projectileSpeed,
         SENTRY_NODE.damage * world.damageMultiplier,
         0.9,
@@ -137,4 +143,3 @@ export class WeaponSystem {
     }
   }
 }
-

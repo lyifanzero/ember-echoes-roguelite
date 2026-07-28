@@ -1,5 +1,6 @@
 import { EMBER_REPEATER } from '../assets/scripts/content/content-registry';
 import { CombatSimulation } from '../assets/scripts/core/CombatSimulation';
+import type { EquipmentId } from '../assets/scripts/core/contracts/ids';
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) {
@@ -11,7 +12,7 @@ function approximatelyEqual(actual: number, expected: number, tolerance = 0.0001
   return Math.abs(actual - expected) <= tolerance;
 }
 
-function deterministicSummary(seed: number, equipment: string[]) {
+function deterministicSummary(seed: number, equipment: EquipmentId[]) {
   const simulation = new CombatSimulation({ seed, equipment });
   for (let frame = 0; frame < 360; frame++) {
     const angle = frame < 120 ? 0 : frame < 240 ? Math.PI / 2 : Math.PI;

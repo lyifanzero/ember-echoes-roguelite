@@ -24,7 +24,7 @@ export class CollisionSystem {
       }
       world.projectiles.release(projectile);
       world.stats.hits++;
-      world.damageEnemy(hitEnemy, projectile.damage);
+      world.damageEnemy(hitEnemy, projectile.damage, projectile.weaponId, projectile.sourceId);
     });
   }
 
@@ -38,9 +38,8 @@ export class CollisionSystem {
       const hitRadius = enemy.radius + STAR_RING_BLADE.bladeRadius;
       if (blades.some((blade) => distanceSquared(enemy, blade) <= hitRadius * hitRadius)) {
         enemy.orbitHitCooldown = STAR_RING_BLADE.repeatHitInterval;
-        world.damageEnemy(enemy, STAR_RING_BLADE.damage * world.damageMultiplier);
+        world.damageEnemy(enemy, STAR_RING_BLADE.damage * world.damageMultiplier, STAR_RING_BLADE.id, 0);
       }
     });
   }
 }
-

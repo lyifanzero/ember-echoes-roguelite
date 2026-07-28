@@ -1,14 +1,4 @@
-import type { EquipmentId, FurnitureId, GameModeId, HomeSlotId, PetId, RouteId, UpgradeId } from './ids';
-
-export interface RunSave {
-  mode: GameModeId;
-  selectedPet: PetId;
-  selectedEquipment: EquipmentId[];
-  upgrades: UpgradeId[];
-  stage: number;
-  route: RouteId;
-  cargoCount: number;
-}
+import type { FurnitureId, HomeSlotId } from './ids';
 
 export interface ProfileSave {
   cargoStored: number;
@@ -23,6 +13,4 @@ export interface SaveEnvelope {
   version: number;
   profile: ProfileSave;
   settings: SettingsSave;
-  activeRun?: RunSave;
 }
-

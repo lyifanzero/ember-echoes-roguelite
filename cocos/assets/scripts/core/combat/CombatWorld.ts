@@ -8,6 +8,7 @@ import {
 import { FixedPool } from '../FixedPool';
 import { clamp, distanceSquared, normalized, SeededRandom } from '../math';
 import type { CombatSnapshot } from '../contracts/snapshots';
+import type { EquipmentId } from '../contracts/ids';
 import type {
   CombatEvent,
   CombatOptions,
@@ -134,6 +135,8 @@ export class CombatWorld {
   public fireProjectile(
     origin: Vec2Value,
     target: Vec2Value,
+    weaponId: EquipmentId,
+    sourceId: number,
     speed: number,
     damage: number,
     lifetime: number,
@@ -142,6 +145,8 @@ export class CombatWorld {
     const direction = normalized({ x: target.x - origin.x, y: target.y - origin.y });
     const projectile = this.projectiles.acquire((item) => {
       item.id = this.nextEntityId++;
+      item.weaponId = weaponId;
+      item.sourceId = sourceId;
       item.x = origin.x;
       item.y = origin.y;
       item.radius = radius;
@@ -152,20 +157,20 @@ export class CombatWorld {
     });
     if (projectile) {
       this.stats.shotsFired++;
-      this.events.push({ type: 'shot', x: projectile.x, y: projectile.y });
+      this.events.push({ type: 'shot', x: projectile.x, y: projectile.y, weaponId, sourceId });
     }
     return projectile;
   }
 
-  public damageEnemy(enemy: EnemyState, damage: number): void {
+  public damageEnemy(enemy: EnemyState, damage: number, weaponId: EquipmentId, sourceId: number): void {
     enemy.hp -= damage;
     this.stats.damageDealt += damage;
-    this.events.push({ type: 'hit', x: enemy.x, y: enemy.y, damage, enemyId: enemy.id });
+    this.events.push({ type: 'hit', x: enemy.x, y: enemy.y, damage, enemyId: enemy.id, enemyKind: enemy.kind, weaponId, sourceId });
     if (enemy.hp > 0) {
       return;
     }
     this.stats.kills++;
-    this.events.push({ type: 'enemy-killed', x: enemy.x, y: enemy.y, enemyId: enemy.id });
+    this.events.push({ type: 'enemy-killed', x: enemy.x, y: enemy.y, enemyId: enemy.id, enemyKind: enemy.kind, weaponId, sourceId });
     this.enemies.release(enemy);
   }
 
@@ -265,6 +270,8 @@ export class CombatWorld {
     return {
       active: false,
       id: 0,
+      weaponId: 'ember-repeater',
+      sourceId: 0,
       x: 0,
       y: 0,
       radius: 0,

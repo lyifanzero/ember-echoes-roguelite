@@ -1,0 +1,118 @@
+import { GameCoordinator } from '../assets/scripts/application/GameCoordinator';
+import type { EquipmentId } from '../assets/scripts/core/contracts/ids';
+import type { GameEvent } from '../assets/scripts/core/contracts/events';
+
+function assert(condition: unknown, message: string): asserts condition {
+  if (!condition) throw new Error(message);
+}
+
+function startRun(coordinator: GameCoordinator, equipment: readonly EquipmentId[]): void {
+  coordinator.dispatch({ type: 'pet.select', petId: 'cat-scout' });
+  for (const equipmentId of equipment) {
+    coordinator.dispatch({ type: 'loadout.toggle', equipmentId });
+  }
+  coordinator.dispatch({ type: 'run.start' });
+  coordinator.consumeEvents();
+}
+
+function runFrames(coordinator: GameCoordinator, frames: number): GameEvent[] {
+  const events: GameEvent[] = [];
+  for (let frame = 0; frame < frames; frame++) {
+    coordinator.dispatch({ type: 'combat.tick', deltaSeconds: 1 / 60 });
+    events.push(...coordinator.consumeEvents());
+  }
+  return events;
+}
+
+function clearStage(coordinator: GameCoordinator): void {
+  coordinator.dispatch({ type: 'run.skip-stage' });
+  coordinator.consumeEvents();
+}
+
+{
+  const coordinator = new GameCoordinator();
+  startRun(coordinator, ['ember-repeater', 'star-ring-blade']);
+  const events = runFrames(coordinator, 420);
+  assert(
+    events.some((event) => event.type === 'weapon.fired' && event.weaponId === 'ember-repeater' && event.sourceId === 0),
+    'player repeater events should forward the real weapon id and player source id',
+  );
+  assert(
+    events.some((event) => (event.type === 'combat.hit' || event.type === 'enemy.killed') && event.enemyKind === 'charger'),
+    'combat events should forward the real charger enemy kind',
+  );
+}
+
+{
+  const coordinator = new GameCoordinator();
+  startRun(coordinator, ['twin-arc', 'pulse-coil']);
+  const events = runFrames(coordinator, 240);
+  assert(
+    events.some((event) => event.type === 'weapon.fired' && event.weaponId === 'twin-arc' && event.sourceId === 0),
+    'twin arc events should not be rewritten to another weapon',
+  );
+}
+
+{
+  const coordinator = new GameCoordinator();
+  startRun(coordinator, ['sentry-node', 'crystal-shield']);
+  const events = runFrames(coordinator, 420);
+  assert(
+    events.some((event) => event.type === 'weapon.fired' && event.weaponId === 'sentry-node' && event.sourceId > 0),
+    'sentry node events should forward the turret entity as source id',
+  );
+}
+
+{
+  const coordinator = new GameCoordinator();
+  startRun(coordinator, ['ember-repeater', 'star-ring-blade']);
+  clearStage(coordinator);
+  const snapshot = coordinator.snapshot();
+  assert(snapshot.run.cargoCount > 0, 'surviving stage one should add run cargo');
+  assert(snapshot.profile.cargoStored === 0, 'profile cargo should not update before legal extraction or final victory');
+}
+
+{
+  const coordinator = new GameCoordinator();
+  startRun(coordinator, ['ember-repeater', 'star-ring-blade']);
+  clearStage(coordinator);
+  coordinator.dispatch({ type: 'settlement.continue' });
+  coordinator.dispatch({ type: 'route.choose', routeId: 'rift-storm' });
+  coordinator.dispatch({ type: 'combat.tick', deltaSeconds: 1 / 60 });
+  const combat = coordinator.snapshot().combat;
+  assert(combat !== null, 'second stage combat should be active');
+  for (let index = 0; index < 40; index++) {
+    coordinator.dispatch({ type: 'combat.tick', deltaSeconds: 1 / 60 });
+  }
+  while (true) {
+    const currentCombat = coordinator.snapshot().combat;
+    if (!currentCombat || currentCombat.player.hp <= 0) break;
+    coordinator.dispatch({ type: 'combat.move', x: 0, y: 0 });
+    coordinator.dispatch({ type: 'combat.tick', deltaSeconds: 0.05 });
+    if (currentCombat.stats.elapsed > 120) break;
+  }
+  assert(coordinator.snapshot().profile.cargoStored === 0, 'failing after carrying cargo should not deposit profile cargo');
+}
+
+{
+  const coordinator = new GameCoordinator();
+  startRun(coordinator, ['ember-repeater', 'star-ring-blade']);
+  clearStage(coordinator);
+  coordinator.dispatch({ type: 'run.extract' });
+  const afterExtract = coordinator.snapshot();
+  coordinator.dispatch({ type: 'run.extract' });
+  coordinator.dispatch({ type: 'screen.open', screen: 'home' });
+  const afterRepeat = coordinator.snapshot();
+  assert(afterExtract.profile.cargoStored === afterExtract.run.cargoCount, 'legal extraction should deposit carried cargo once');
+  assert(afterRepeat.profile.cargoStored === afterExtract.profile.cargoStored, 'repeat extract and home navigation should not deposit again');
+}
+
+{
+  const coordinator = new GameCoordinator();
+  const before = JSON.stringify(coordinator.snapshot());
+  coordinator.dispatch({ type: 'run.extract' });
+  const after = JSON.stringify(coordinator.snapshot());
+  assert(after === before, 'illegal extraction from title should not mutate state');
+}
+
+console.log('Cocos game coordinator test passed: factual events, cargo boundaries and extract validation.');

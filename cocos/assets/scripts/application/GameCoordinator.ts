@@ -47,8 +47,11 @@ export class GameCoordinator {
       return;
     }
     if (command.type === 'run.extract') {
+      if (!this.session.canExtract()) return;
+      this.session.commitCargoToProfile();
       this.session.returnHome();
       this.simulation = null;
+      this.events.push({ type: 'cargo.changed' });
       this.events.push({ type: 'run.ended', result: 'extracted' });
       return;
     }
@@ -68,6 +71,11 @@ export class GameCoordinator {
     }
     if (command.type === 'settlement.continue') {
       this.session.continueFromSettlement();
+      if (this.session.victory) {
+        const committed = this.session.commitCargoToProfile();
+        if (committed > 0) this.events.push({ type: 'cargo.changed' });
+        this.events.push({ type: 'run.ended', result: 'victory' });
+      }
       if (this.session.screen !== 'combat') this.simulation = null;
       return;
     }
@@ -118,13 +126,22 @@ export class GameCoordinator {
     this.simulation.update(deltaSeconds, this.movement);
     for (const event of this.simulation.consumeEvents()) {
       if (event.type === 'enemy-killed') {
-        this.events.push({ type: 'enemy.killed', enemyId: event.enemyId, enemyKind: 'scavenger', x: event.x, y: event.y });
+        this.events.push({ type: 'enemy.killed', enemyId: event.enemyId, enemyKind: event.enemyKind, x: event.x, y: event.y });
       } else if (event.type === 'hit') {
-        this.events.push({ type: 'combat.hit', enemyId: event.enemyId, damage: event.damage, x: event.x, y: event.y });
+        this.events.push({
+          type: 'combat.hit',
+          enemyId: event.enemyId,
+          enemyKind: event.enemyKind,
+          weaponId: event.weaponId,
+          sourceId: event.sourceId,
+          damage: event.damage,
+          x: event.x,
+          y: event.y,
+        });
       } else if (event.type === 'player-hit') {
         this.events.push({ type: 'player.damaged', amount: event.damage });
       } else if (event.type === 'shot') {
-        this.events.push({ type: 'weapon.fired', weaponId: 'ember-repeater', sourceId: 0, x: event.x, y: event.y });
+        this.events.push({ type: 'weapon.fired', weaponId: event.weaponId, sourceId: event.sourceId, x: event.x, y: event.y });
       }
     }
     if (this.simulation.player.hp <= 0 || this.simulation.stats.elapsed >= this.simulation.combatDuration) {

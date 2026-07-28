@@ -152,7 +152,6 @@ export class RunSession {
     const luckyBonus = pet.luck >= 0.2 && stats.kills >= 8 ? 1 : 0;
     const cargoGain = 1 + routeBonus + luckyBonus;
     this.runState.cargoCount += cargoGain;
-    this.profileState.depositCargo(cargoGain);
     this.runState.records.push({
       stage: this.runState.stage,
       kills: stats.kills,
@@ -182,6 +181,18 @@ export class RunSession {
     this.runState.screen = 'route';
   }
 
+  public canExtract(): boolean {
+    return this.runState.screen === 'settlement' && this.runState.cargoCount > 0 && !this.runState.cargoCommitted;
+  }
+
+  public commitCargoToProfile(): number {
+    if (this.runState.cargoCommitted || this.runState.cargoCount <= 0) return 0;
+    const amount = this.runState.cargoCount;
+    this.profileState.depositCargo(amount);
+    this.runState.cargoCommitted = true;
+    return amount;
+  }
+
   public chooseRoute(id: RouteId): boolean {
     if (!ROUTES.some((route) => route.id === id)) return false;
     this.runState.route = id;
@@ -198,4 +209,3 @@ export class RunSession {
     this.runState.screen = 'title';
   }
 }
-

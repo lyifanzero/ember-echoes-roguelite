@@ -1,4 +1,5 @@
-import type { EquipmentId, GameModeId, PetId, RouteId, UpgradeId } from './ids';
+import type { EquipmentId, EnemyId, GameModeId, PetId, RouteId, UpgradeId } from './ids';
+import type { EnemyPhase } from '../types';
 
 export interface Vec2Snapshot {
   x: number;
@@ -14,8 +15,8 @@ export interface PlayerSnapshot extends Vec2Snapshot {
 
 export interface EnemySnapshot extends Vec2Snapshot {
   id: number;
-  kind: string;
-  phase: string;
+  kind: EnemyId;
+  phase: EnemyPhase;
   radius: number;
   hp: number;
   maxHp: number;
@@ -92,4 +93,3 @@ export interface AppSnapshot {
   profile: ProfileSnapshot;
   combat: CombatSnapshot | null;
 }
-

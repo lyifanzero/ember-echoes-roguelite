@@ -5,7 +5,7 @@ export type RunResult = 'victory' | 'defeat' | 'extracted';
 
 export type GameEvent =
   | { type: 'combat.started'; stage: number; seed: number }
-  | { type: 'combat.hit'; x: number; y: number; damage: number; enemyId: number }
+  | { type: 'combat.hit'; x: number; y: number; damage: number; enemyId: number; enemyKind: EnemyId; weaponId: EquipmentId; sourceId: number }
   | { type: 'weapon.fired'; weaponId: EquipmentId; sourceId: number; x: number; y: number }
   | { type: 'enemy.killed'; enemyId: number; enemyKind: EnemyId; x: number; y: number }
   | { type: 'elite.killed'; enemyId: number; chestId: string }

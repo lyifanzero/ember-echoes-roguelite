@@ -1,4 +1,4 @@
-import type { EnemyId } from './contracts/ids';
+import type { EnemyId, EquipmentId } from './contracts/ids';
 
 export interface Vec2Value {
   x: number;
@@ -37,6 +37,8 @@ export interface EnemyState extends Vec2Value {
 export interface ProjectileState extends Vec2Value {
   active: boolean;
   id: number;
+  weaponId: EquipmentId;
+  sourceId: number;
   radius: number;
   vx: number;
   vy: number;
@@ -60,9 +62,9 @@ export interface TurretState extends Vec2Value {
 }
 
 export type CombatEvent =
-  | { type: 'shot'; x: number; y: number }
-  | { type: 'hit'; x: number; y: number; damage: number; enemyId: number }
-  | { type: 'enemy-killed'; x: number; y: number; enemyId: number }
+  | { type: 'shot'; x: number; y: number; weaponId: EquipmentId; sourceId: number }
+  | { type: 'hit'; x: number; y: number; damage: number; enemyId: number; enemyKind: EnemyKind; weaponId: EquipmentId; sourceId: number }
+  | { type: 'enemy-killed'; x: number; y: number; enemyId: number; enemyKind: EnemyKind; weaponId: EquipmentId; sourceId: number }
   | { type: 'player-hit'; damage: number };
 
 export interface CombatOptions {
@@ -77,7 +79,7 @@ export interface CombatOptions {
   damageMultiplier?: number;
   fireRateMultiplier?: number;
   damageReduction?: number;
-  equipment?: string[];
+  equipment?: EquipmentId[];
   enemyHealthMultiplier?: number;
   enemySpeedMultiplier?: number;
   spawnRateMultiplier?: number;

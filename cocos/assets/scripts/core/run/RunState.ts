@@ -16,6 +16,7 @@ export class RunState {
   public stage = 1;
   public route: RouteId = 'quiet-crater';
   public cargoCount = 0;
+  public cargoCommitted = false;
   public victory = false;
 
   public resetForNewRun(): void {
@@ -24,6 +25,7 @@ export class RunState {
     this.records.length = 0;
     this.upgrades.length = 0;
     this.cargoCount = 0;
+    this.cargoCommitted = false;
     this.victory = false;
     this.screen = 'combat';
   }
@@ -40,4 +42,3 @@ export class RunState {
     };
   }
 }
-
