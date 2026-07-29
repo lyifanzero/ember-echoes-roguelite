@@ -1,0 +1,37 @@
+import type { Label, Node } from 'cc';
+import { findEquipment, findPet, findRoute } from '../../content/content-registry';
+import type { AppSnapshot } from '../../core/contracts/snapshots';
+import { PALETTE, UiKit } from '../UiKit';
+
+export class CombatHud {
+  private hudMain: Label | null = null;
+  private hudWeapons: Label | null = null;
+  private hudHint: Label | null = null;
+
+  public create(uiRoot: Node): void {
+    this.hudMain = UiKit.addText(uiRoot, '', -438, 248, 15, 430, 72, PALETTE.ink, 'left');
+    this.hudWeapons = UiKit.addText(uiRoot, '', -438, 170, 12, 480, 54, PALETTE.muted, 'left');
+    this.hudHint = UiKit.addText(uiRoot, 'WASD / 方向键移动 · 手机任意位置拖动 · N 跳过本关（流程测试）', 0, -254, 11, 760, 20, PALETTE.muted, 'center');
+  }
+
+  public clear(): void {
+    this.hudMain = null;
+    this.hudWeapons = null;
+    this.hudHint = null;
+  }
+
+  public update(snapshot: AppSnapshot): void {
+    const combat = snapshot.combat;
+    if (!combat || !this.hudMain || !this.hudWeapons || !this.hudHint) return;
+    const stats = combat.stats;
+    const remaining = Math.max(0, combat.durationSeconds - stats.elapsed);
+    const accuracy = stats.shotsFired > 0 ? Math.round((stats.hits / stats.shotsFired) * 100) : 0;
+    const route = findRoute(snapshot.run.route);
+    this.hudMain.string = [
+      `${findPet(snapshot.build.selectedPet).name}    HP ${Math.ceil(combat.player.hp)} / ${combat.player.maxHp}`,
+      `${snapshot.mode === 'endless' ? '无尽协议' : `远征 ${snapshot.run.stage}/3`}    ${remaining.toFixed(1)}s    击败 ${stats.kills}    命中 ${accuracy}%`,
+    ].join('\n');
+    this.hudWeapons.string = `外置装备  ${snapshot.build.selectedEquipment.map((id) => findEquipment(id).name).join('  ·  ')}`;
+    this.hudHint.string = `区域异变：${route.name} · ${route.reward}    |    WASD / 全屏拖动移动`;
+  }
+}

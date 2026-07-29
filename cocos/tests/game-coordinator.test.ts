@@ -29,6 +29,12 @@ function clearStage(coordinator: GameCoordinator): void {
   coordinator.consumeEvents();
 }
 
+function continueToNextStage(coordinator: GameCoordinator, routeId: 'salvage-field' | 'rift-storm' | 'quiet-crater'): void {
+  coordinator.dispatch({ type: 'settlement.continue' });
+  coordinator.dispatch({ type: 'route.choose', routeId });
+  coordinator.consumeEvents();
+}
+
 {
   const coordinator = new GameCoordinator();
   startRun(coordinator, ['ember-repeater', 'star-ring-blade']);
@@ -113,6 +119,27 @@ function clearStage(coordinator: GameCoordinator): void {
   coordinator.dispatch({ type: 'run.extract' });
   const after = JSON.stringify(coordinator.snapshot());
   assert(after === before, 'illegal extraction from title should not mutate state');
+}
+
+{
+  const coordinator = new GameCoordinator();
+  startRun(coordinator, ['ember-repeater', 'star-ring-blade']);
+  clearStage(coordinator);
+  continueToNextStage(coordinator, 'rift-storm');
+  clearStage(coordinator);
+  continueToNextStage(coordinator, 'salvage-field');
+  clearStage(coordinator);
+  const cargoBeforeVictory = coordinator.snapshot().run.cargoCount;
+  coordinator.dispatch({ type: 'settlement.continue' });
+  const firstEvents = coordinator.consumeEvents();
+  const afterVictory = coordinator.snapshot();
+  coordinator.dispatch({ type: 'settlement.continue' });
+  const repeatEvents = coordinator.consumeEvents();
+  const afterRepeat = coordinator.snapshot();
+  assert(afterVictory.profile.cargoStored === cargoBeforeVictory, 'final victory should deposit carried cargo once');
+  assert(afterRepeat.profile.cargoStored === afterVictory.profile.cargoStored, 'repeated victory command should not deposit cargo again');
+  assert(firstEvents.filter((event) => event.type === 'run.ended' && event.result === 'victory').length === 1, 'final victory should emit one victory event');
+  assert(!repeatEvents.some((event) => event.type === 'run.ended' && event.result === 'victory'), 'repeated settlement continue should not emit another victory event');
 }
 
 console.log('Cocos game coordinator test passed: factual events, cargo boundaries and extract validation.');

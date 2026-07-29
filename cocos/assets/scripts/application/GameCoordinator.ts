@@ -1,5 +1,6 @@
 import { CombatSimulation } from '../core/CombatSimulation';
 import { RunSession } from '../core/run/RunSession';
+import type { RunScreen } from '../core/run/RunState';
 import type { GameCommand } from '../core/contracts/commands';
 import type { GameEvent } from '../core/contracts/events';
 import type { AppSnapshot } from '../core/contracts/snapshots';
@@ -70,13 +71,15 @@ export class GameCoordinator {
       return;
     }
     if (command.type === 'settlement.continue') {
+      if (this.session.screen !== 'settlement') return;
       this.session.continueFromSettlement();
       if (this.session.victory) {
         const committed = this.session.commitCargoToProfile();
         if (committed > 0) this.events.push({ type: 'cargo.changed' });
         this.events.push({ type: 'run.ended', result: 'victory' });
       }
-      if (this.session.screen !== 'combat') this.simulation = null;
+      const nextScreen: RunScreen = this.session.runState.snapshot().screen;
+      if (nextScreen !== 'combat') this.simulation = null;
       return;
     }
     if (command.type === 'route.choose') {

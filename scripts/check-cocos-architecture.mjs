@@ -44,6 +44,38 @@ for (const directory of pureDirectories) {
   }
 }
 
+async function readScript(relativePath) {
+  return readFile(path.join(scriptsRoot, ...relativePath.split('/')), 'utf8');
+}
+
+try {
+  const uiRouter = await readScript('presentation/UiRouter.ts');
+  const lineCount = uiRouter.split(/\r?\n/).length;
+  if (lineCount > 250) {
+    violations.push(`cocos/assets/scripts/presentation/UiRouter.ts has ${lineCount} lines and is regressing toward a presentation god class.`);
+  }
+  if (/\bEventKeyboard\b|\bEventTouch\b|\bEventMouse\b|\binput\s*,|\binput\.|\bInput\.EventType\b/.test(uiRouter)) {
+    violations.push('cocos/assets/scripts/presentation/UiRouter.ts directly handles Cocos input; input state belongs in input/InputAdapter.ts.');
+  }
+  if (/\bGraphics\b/.test(uiRouter)) {
+    violations.push('cocos/assets/scripts/presentation/UiRouter.ts directly references Graphics; drawing belongs in presentation/view renderers.');
+  }
+} catch (error) {
+  if (error?.code !== 'ENOENT') throw error;
+}
+
+try {
+  const runtimeFiles = await collectFiles(path.join(scriptsRoot, 'runtime'), (file) => file.endsWith('.ts'));
+  for (const file of runtimeFiles) {
+    const source = await readFile(file, 'utf8');
+    if (/\bGraphics\b|\.circle\s*\(|\.rect\s*\(|\.lineTo\s*\(|\.moveTo\s*\(|\.stroke\s*\(|\.fill\s*\(/.test(source)) {
+      violations.push(`${relative(file)} contains concrete Graphics drawing; runtime must only assemble adapters and lifecycle.`);
+    }
+  }
+} catch (error) {
+  if (error?.code !== 'ENOENT') throw error;
+}
+
 const metaFiles = await collectFiles(assetsRoot, (file) => file.endsWith('.meta'));
 const uuidOwners = new Map();
 for (const file of metaFiles) {
@@ -77,4 +109,3 @@ if (violations.length > 0) {
 }
 
 console.log(`Cocos architecture guard passed: ${metaFiles.length} unique asset UUIDs and pure deterministic core layers.`);
-
