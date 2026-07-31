@@ -31,5 +31,58 @@ export const ROUTES: readonly RouteDefinition[] = Object.freeze([
     enemySpeedMultiplier: 0.96,
     spawnRateMultiplier: 0.86,
   },
+  {
+    id: 'abandoned-greenhouse', name: '废弃温室', risk: '稳定',
+    description: '开阔场地，适合恢复与经验构筑。', reward: '治疗与经验',
+    enemyHealthMultiplier: 0.98, enemySpeedMultiplier: 0.98, spawnRateMultiplier: 0.94,
+    ecology: 'flora', rule: 'open', rewardTier: 1, canExtract: false,
+  },
+  {
+    id: 'crashed-relay', name: '坠毁通讯阵列', risk: '构筑',
+    description: '障碍区域，强化信号吸引远射敌人。', reward: '强化收益',
+    enemyHealthMultiplier: 1.06, enemySpeedMultiplier: 1, spawnRateMultiplier: 1,
+    ecology: 'machine', rule: 'obstacles', rewardTier: 1, canExtract: false,
+  },
+  {
+    id: 'leaking-reactor', name: '泄漏反应堆', risk: '冒险',
+    description: '高威胁区域，精英出现率提高。', reward: '高品质强化',
+    enemyHealthMultiplier: 1.16, enemySpeedMultiplier: 1.05, spawnRateMultiplier: 1.08,
+    ecology: 'reactor', rule: 'hazard', rewardTier: 2, canExtract: false,
+  },
+  {
+    id: 'ash-dunes', name: '灰烬沙丘', risk: '远射',
+    description: '视野开阔，敌方弹丸更密集。', reward: '远程战斗收益',
+    enemyHealthMultiplier: 1.08, enemySpeedMultiplier: 1.04, spawnRateMultiplier: 1.02,
+    ecology: 'waste', rule: 'open', rewardTier: 2, canExtract: false,
+  },
+  {
+    id: 'frozen-yard', name: '冻结船坞', risk: '重装',
+    description: '重装敌人占比提高，但掉落更稳定。', reward: '装备箱机会',
+    enemyHealthMultiplier: 1.14, enemySpeedMultiplier: 0.92, spawnRateMultiplier: 0.98,
+    ecology: 'machine', rule: 'slow', rewardTier: 2, canExtract: false,
+  },
+  {
+    id: 'silent-dock', name: '寂静船坞', risk: '低威胁',
+    description: '敌群规模较小，适合保住当前货舱。', reward: '普通物资',
+    enemyHealthMultiplier: 1, enemySpeedMultiplier: 0.94, spawnRateMultiplier: 0.88,
+    ecology: 'dock', rule: 'quiet', rewardTier: 2, canExtract: false,
+  },
+  {
+    id: 'red-canyon', name: '赤红峡谷', risk: '近战',
+    description: '狭窄战场放大近身构筑的风险与收益。', reward: '近战战斗收益',
+    enemyHealthMultiplier: 1.12, enemySpeedMultiplier: 1.1, spawnRateMultiplier: 1,
+    ecology: 'waste', rule: 'narrow', rewardTier: 3, canExtract: false,
+  },
+  {
+    id: 'signal-spire', name: '信号尖塔', risk: '支援',
+    description: '支援敌人和远射敌人共同出现。', reward: '研究收益',
+    enemyHealthMultiplier: 1.18, enemySpeedMultiplier: 1.02, spawnRateMultiplier: 1.08,
+    ecology: 'machine', rule: 'support', rewardTier: 3, canExtract: false,
+  },
+  {
+    id: 'boss-core', name: '监守核心', risk: 'Boss',
+    description: '固定 Boss 战，完成后可撤离整局物资。', reward: '最高品质结算',
+    enemyHealthMultiplier: 1.3, enemySpeedMultiplier: 1.08, spawnRateMultiplier: 1,
+    ecology: 'boss', rule: 'boss', rewardTier: 4, canExtract: true,
+  },
 ]);
-

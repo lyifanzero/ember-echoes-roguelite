@@ -87,6 +87,7 @@ for (const testFile of [
   '.test-build/tests/combat-core.test.js',
   '.test-build/tests/game-coordinator.test.js',
   '.test-build/tests/run-session.test.js',
+  '.test-build/tests/expansion-core.test.js',
 ]) {
   const test = spawnSync(process.execPath, [testFile], {
     cwd: cocosRoot,

@@ -8,7 +8,7 @@ import {
 import { FixedPool } from '../FixedPool';
 import { clamp, distanceSquared, normalized, SeededRandom } from '../math';
 import type { CombatSnapshot } from '../contracts/snapshots';
-import type { EquipmentId } from '../contracts/ids';
+import type { EnemyId, EquipmentId } from '../contracts/ids';
 import type {
   CombatEvent,
   CombatOptions,
@@ -19,6 +19,7 @@ import type {
   ProjectileState,
   TurretState,
   Vec2Value,
+  ProjectileFaction,
 } from '../types';
 
 export class CombatWorld {
@@ -39,14 +40,22 @@ export class CombatWorld {
   public readonly enemyHealthMultiplier: number;
   public readonly enemySpeedMultiplier: number;
   public readonly spawnRateMultiplier: number;
+  public readonly enemyKinds: readonly EnemyId[];
+  public readonly eliteEverySeconds: number;
+  public readonly boss: boolean;
   public readonly turrets: TurretState[] = [];
   public nextEntityId = 1;
   public shootCooldown = 0;
   public twinCooldown = 0;
   public pulseCooldown = 0.5;
   public deployCooldown = 0.8;
+  public railgunCooldown = 0;
+  public shotgunCooldown = 0;
+  public sprayerCooldown = 0;
+  public arcCooldown = 0;
   public spawnCooldown = 0;
   public orbitAngle = 0;
+  public eliteSpawned = false;
 
   public constructor(options: CombatOptions = {}) {
     this.autoSpawn = options.autoSpawn ?? true;
@@ -61,6 +70,9 @@ export class CombatWorld {
     this.enemyHealthMultiplier = options.enemyHealthMultiplier ?? 1;
     this.enemySpeedMultiplier = options.enemySpeedMultiplier ?? 1;
     this.spawnRateMultiplier = options.spawnRateMultiplier ?? 1;
+    this.enemyKinds = options.enemyKinds?.length ? [...options.enemyKinds] : ['scavenger', 'charger'];
+    this.eliteEverySeconds = options.eliteEverySeconds ?? Number.POSITIVE_INFINITY;
+    this.boss = options.boss ?? false;
     this.enemies = new FixedPool(options.enemyCapacity ?? A0_CONTRACT.enemyCapacity, () => this.makeEnemy());
     this.projectiles = new FixedPool(options.projectileCapacity ?? A0_CONTRACT.projectileCapacity, () => this.makeProjectile());
     this.player = {
@@ -99,6 +111,10 @@ export class CombatWorld {
       enemy.vx = 0;
       enemy.vy = 0;
       enemy.orbitHitCooldown = 0;
+      enemy.attackCooldown = config.attackInterval ?? 0;
+      enemy.summonCooldown = config.summonInterval ?? 0;
+      enemy.phaseIndex = 0;
+      enemy.telegraphRemaining = 0;
     });
   }
 
@@ -132,6 +148,21 @@ export class CombatWorld {
     return nearest;
   }
 
+  public findNearestEnemyFromExcept(origin: Vec2Value, range: number, excluded: ReadonlySet<number>): EnemyState | null {
+    const maximumDistance = range * range;
+    let nearest: EnemyState | null = null;
+    let nearestDistance = maximumDistance;
+    this.enemies.forEachActive((enemy) => {
+      if (excluded.has(enemy.id)) return;
+      const distance = distanceSquared(origin, enemy);
+      if (distance < nearestDistance) {
+        nearestDistance = distance;
+        nearest = enemy;
+      }
+    });
+    return nearest;
+  }
+
   public fireProjectile(
     origin: Vec2Value,
     target: Vec2Value,
@@ -141,12 +172,16 @@ export class CombatWorld {
     damage: number,
     lifetime: number,
     radius: number,
+    faction: ProjectileFaction = 'player',
   ): ProjectileState | null {
     const direction = normalized({ x: target.x - origin.x, y: target.y - origin.y });
     const projectile = this.projectiles.acquire((item) => {
       item.id = this.nextEntityId++;
       item.weaponId = weaponId;
       item.sourceId = sourceId;
+      item.faction = faction;
+      item.pierceRemaining = 0;
+      item.hitEnemyIds.length = 0;
       item.x = origin.x;
       item.y = origin.y;
       item.radius = radius;
@@ -157,7 +192,7 @@ export class CombatWorld {
     });
     if (projectile) {
       this.stats.shotsFired++;
-      this.events.push({ type: 'shot', x: projectile.x, y: projectile.y, weaponId, sourceId });
+      this.events.push({ type: 'shot', x: projectile.x, y: projectile.y, weaponId, sourceId, faction });
     }
     return projectile;
   }
@@ -171,6 +206,9 @@ export class CombatWorld {
     }
     this.stats.kills++;
     this.events.push({ type: 'enemy-killed', x: enemy.x, y: enemy.y, enemyId: enemy.id, enemyKind: enemy.kind, weaponId, sourceId });
+    if (enemy.kind === 'elite') {
+      this.events.push({ type: 'elite-killed', x: enemy.x, y: enemy.y, enemyId: enemy.id, enemyKind: enemy.kind, sourceId, chestId: `elite-chest-${enemy.id}` });
+    }
     this.enemies.release(enemy);
   }
 
@@ -221,9 +259,10 @@ export class CombatWorld {
         maxHp: enemy.maxHp,
       });
     });
-    this.projectiles.forEachActive((projectile) => {
+      this.projectiles.forEachActive((projectile) => {
       projectiles.push({
         id: projectile.id,
+        faction: projectile.faction,
         x: projectile.x,
         y: projectile.y,
         radius: projectile.radius,
@@ -263,6 +302,10 @@ export class CombatWorld {
       vx: 0,
       vy: 0,
       orbitHitCooldown: 0,
+      attackCooldown: 0,
+      summonCooldown: 0,
+      phaseIndex: 0,
+      telegraphRemaining: 0,
     };
   }
 
@@ -272,6 +315,9 @@ export class CombatWorld {
       id: 0,
       weaponId: 'ember-repeater',
       sourceId: 0,
+      faction: 'player',
+      pierceRemaining: 0,
+      hitEnemyIds: [],
       x: 0,
       y: 0,
       radius: 0,

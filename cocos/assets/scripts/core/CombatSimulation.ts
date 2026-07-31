@@ -18,6 +18,7 @@ import type {
   TurretState,
   Vec2Value,
 } from './types';
+import type { EquipmentId } from './contracts/ids';
 
 export class CombatSimulation {
   private readonly world: CombatWorld;
@@ -47,6 +48,13 @@ export class CombatSimulation {
 
   public spawnEnemy(kind: EnemyKind, x: number, y: number): EnemyState | null {
     return this.world.spawnEnemy(kind, x, y);
+  }
+
+  public damageEnemy(enemyId: number, damage: number, weaponId: EquipmentId = 'ember-repeater', sourceId = 0): boolean {
+    const target = this.world.enemies.findActive((enemy) => enemy.id === enemyId);
+    if (!target) return false;
+    this.world.damageEnemy(target, damage, weaponId, sourceId);
+    return true;
   }
 
   public visitEnemies(visitor: (enemy: Readonly<EnemyState>) => void): void {

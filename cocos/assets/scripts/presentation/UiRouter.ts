@@ -7,6 +7,7 @@ import { renderHome, renderLoadout, renderPetSelect, renderTitle } from './scree
 import { renderResult, renderRoute, renderSettlement } from './screens/FlowScreens';
 import { PALETTE, UiKit, type PresentationLayers, type UiRenderContext } from './UiKit';
 import { CombatRenderer } from '../view/CombatRenderer';
+import { AudioDirector } from '../audio/AudioDirector';
 import type { GameCommand } from '../core/contracts/commands';
 import type { GameEvent } from '../core/contracts/events';
 import type { AppSnapshot, RunSnapshot } from '../core/contracts/snapshots';
@@ -16,6 +17,7 @@ export class UiRouter {
   private readonly coordinator = new GameCoordinator();
   private readonly combatRenderer = new CombatRenderer();
   private readonly combatHud = new CombatHud();
+  private readonly audioDirector = new AudioDirector();
   private readonly inputAdapter = new InputAdapter({
     getScreen: () => this.snapshot.screen,
     hasCombat: () => this.snapshot.combat !== null,
@@ -41,6 +43,7 @@ export class UiRouter {
   }
 
   public update(deltaTime: number): void {
+    this.audioDirector.update(deltaTime);
     this.refreshSnapshot();
     this.syncScreen();
     if (this.snapshot.screen !== 'combat' || !this.snapshot.combat || !this.layers) return;
@@ -63,6 +66,7 @@ export class UiRouter {
     this.refreshSnapshot();
     if (!force && this.lastScreen === this.snapshot.screen) return;
     this.lastScreen = this.snapshot.screen;
+    this.audioDirector.setPage(this.snapshot.screen === 'combat' ? 'combat' : this.snapshot.screen === 'home' ? 'home' : this.snapshot.screen === 'loadout' ? 'loadout' : 'title');
     this.inputAdapter.resetClickRegions();
     this.clearUi();
     if (!this.layers) return;
@@ -151,5 +155,11 @@ export class UiRouter {
 
   private forwardEvent(event: GameEvent): void {
     this.combatRenderer.handleEvent(event, this.snapshot);
+    if (event.type === 'weapon.fired') this.audioDirector.request('combat.weapon-shot');
+    if (event.type === 'combat.hit') this.audioDirector.request('combat.enemy-hit');
+    if (event.type === 'player.damaged') this.audioDirector.request('combat.player-hit');
+    if (event.type === 'elite.killed') this.audioDirector.request('combat.loot');
+    if (event.type === 'stage.cleared') this.audioDirector.request('combat.stage-clear');
+    if (event.type === 'run.ended' && event.result === 'extracted') this.audioDirector.request('combat.extract');
   }
 }

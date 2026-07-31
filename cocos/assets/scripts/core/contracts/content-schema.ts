@@ -1,4 +1,8 @@
-import type { EnemyId, EquipmentId, FurnitureId, HomeSlotId, PetId, RouteId, UpgradeId } from './ids';
+import type { AchievementId, CargoId, DifficultyId, EnemyId, EquipmentId, FurnitureId, HomeSlotId, PetId, RouteId, UpgradeId } from './ids';
+
+export type EnemyBehavior = 'chaser' | 'charger' | 'ranger' | 'juggernaut' | 'support' | 'elite' | 'boss';
+export type WeaponLevel = 1 | 2 | 3 | 4 | 5;
+export type WeaponSpecialization = 'a' | 'b';
 
 export interface PetDefinition {
   id: PetId;
@@ -13,6 +17,10 @@ export interface PetDefinition {
   damageMultiplier: number;
   damageReduction: number;
   luck: number;
+  advantages: readonly [string, string];
+  rule: string;
+  builds: readonly [string, string];
+  unlockHint: string;
 }
 
 export interface EquipmentDefinition {
@@ -25,16 +33,30 @@ export interface EquipmentDefinition {
 }
 
 export interface CombatWeaponDefinition extends EquipmentDefinition {
-  readonly kind: 'repeater' | 'orbit-blade' | 'twin-arc' | 'pulse-coil' | 'shield' | 'sentry';
+  readonly kind: 'repeater' | 'orbit-blade' | 'twin-arc' | 'pulse-coil' | 'shield' | 'sentry' | 'railgun' | 'shotgun' | 'sprayer' | 'arc-coil';
+  readonly levelCap?: WeaponLevel;
+  readonly specializations?: readonly { id: WeaponSpecialization; name: string; benefit: string; cost: string }[];
+  readonly overclock?: { name: string; benefit: string; cost: string };
 }
 
 export interface EnemyDefinition {
   id: EnemyId;
   name: string;
+  behavior: EnemyBehavior;
   maxHp: number;
   radius: number;
   speed: number;
   contactDamage: number;
+  preferredRange?: number;
+  attackInterval?: number;
+  projectileSpeed?: number;
+  projectileDamage?: number;
+  projectileLife?: number;
+  summonInterval?: number;
+  summonKind?: EnemyId;
+  elite?: boolean;
+  boss?: boolean;
+  phaseThresholds?: readonly number[];
   dashSpeed?: number;
   triggerDistance?: number;
   windupSeconds?: number;
@@ -51,6 +73,48 @@ export interface RouteDefinition {
   enemyHealthMultiplier: number;
   enemySpeedMultiplier: number;
   spawnRateMultiplier: number;
+  ecology?: string;
+  rule?: string;
+  rewardTier?: number;
+  canExtract?: boolean;
+}
+
+export interface CargoDefinition {
+  id: CargoId;
+  name: string;
+  rarity: 'common' | 'rare' | 'unique' | 'relic';
+  slots: 1 | 2;
+  stackable: boolean;
+  purpose: 'furniture' | 'unlock' | 'display' | 'research';
+}
+
+export interface StageDefinition {
+  stage: number;
+  name: string;
+  ecology: string;
+  rule: string;
+  enemyKinds: readonly EnemyId[];
+  durationSeconds: number;
+  eliteChance: number;
+  canExtract: boolean;
+  boss: boolean;
+  difficulty: DifficultyId;
+}
+
+export interface AchievementDefinition {
+  id: AchievementId;
+  name: string;
+  description: string;
+  reward: PetId | EquipmentId | CargoId | null;
+}
+
+export interface DifficultyDefinition {
+  id: DifficultyId;
+  name: string;
+  enemyHealthMultiplier: number;
+  enemySpeedMultiplier: number;
+  spawnRateMultiplier: number;
+  description: string;
 }
 
 export interface UpgradeDefinition {
@@ -59,6 +123,13 @@ export interface UpgradeDefinition {
   description: string;
   benefit: string;
   cost: string;
+}
+
+export interface WeaponProgressionDefinition {
+  equipmentId: EquipmentId;
+  levelBenefits: readonly string[];
+  specializations: readonly { id: 'a' | 'b'; name: string; benefit: string; cost: string }[];
+  overclock: { name: string; benefit: string; cost: string };
 }
 
 export interface ArenaDefinition {
@@ -82,4 +153,3 @@ export interface FurnitureDefinition {
   slotId: HomeSlotId;
   description: string;
 }
-

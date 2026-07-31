@@ -127,10 +127,30 @@ export class CombatRenderer {
       graphics.circle(player.x, player.y, 29);
       graphics.stroke();
     }
+    if (snapshot.build.selectedEquipment.includes('rift-railgun')) {
+      graphics.strokeColor = new Color(244, 114, 182, 230);
+      graphics.lineWidth = 5;
+      graphics.moveTo(player.x + 11, player.y + 10);
+      graphics.lineTo(player.x + 34, player.y + 10);
+      graphics.stroke();
+    }
+    if (snapshot.build.selectedEquipment.includes('slag-shotgun')) {
+      graphics.strokeColor = new Color(251, 146, 60, 230);
+      graphics.lineWidth = 4;
+      graphics.moveTo(player.x - 12, player.y - 9);
+      graphics.lineTo(player.x - 30, player.y - 17);
+      graphics.stroke();
+    }
+    if (snapshot.build.selectedEquipment.includes('arc-coil')) {
+      graphics.strokeColor = new Color(129, 140, 248, 210);
+      graphics.lineWidth = 2;
+      graphics.circle(player.x, player.y, 42);
+      graphics.stroke();
+    }
   }
 
   private drawEnemy(graphics: Graphics, enemy: Readonly<EnemySnapshot>): void {
-    if (enemy.kind === 'charger') {
+    if (enemy.kind === 'charger' || enemy.kind === 'elite') {
       graphics.fillColor = enemy.phase === 'dash' ? new Color(255, 45, 85, 255) : new Color(161, 72, 197, 255);
       graphics.moveTo(enemy.x, enemy.y + enemy.radius);
       graphics.lineTo(enemy.x + enemy.radius, enemy.y);
@@ -144,6 +164,30 @@ export class CombatRenderer {
         graphics.circle(enemy.x, enemy.y, enemy.radius + 14);
         graphics.stroke();
       }
+    } else if (enemy.kind === 'boss') {
+      graphics.fillColor = enemy.phase === 'phase-two' ? new Color(127, 29, 29, 255) : new Color(75, 32, 92, 255);
+      graphics.circle(enemy.x, enemy.y, enemy.radius);
+      graphics.fill();
+      graphics.strokeColor = new Color(255, 45, 85, 240);
+      graphics.lineWidth = enemy.phase === 'phase-two' ? 6 : 3;
+      graphics.circle(enemy.x, enemy.y, enemy.radius + 11);
+      graphics.stroke();
+    } else if (enemy.kind === 'ranger' || enemy.kind === 'support') {
+      graphics.fillColor = enemy.kind === 'ranger' ? new Color(185, 28, 28, 255) : new Color(88, 28, 135, 255);
+      graphics.circle(enemy.x, enemy.y, enemy.radius);
+      graphics.fill();
+      graphics.strokeColor = new Color(255, 122, 122, 220);
+      graphics.lineWidth = 3;
+      graphics.circle(enemy.x, enemy.y, enemy.radius + 5);
+      graphics.stroke();
+    } else if (enemy.kind === 'juggernaut') {
+      graphics.fillColor = new Color(82, 30, 35, 255);
+      graphics.rect(enemy.x - enemy.radius, enemy.y - enemy.radius, enemy.radius * 2, enemy.radius * 2);
+      graphics.fill();
+      graphics.strokeColor = new Color(255, 104, 104, 220);
+      graphics.lineWidth = 3;
+      graphics.rect(enemy.x - enemy.radius - 4, enemy.y - enemy.radius - 4, enemy.radius * 2 + 8, enemy.radius * 2 + 8);
+      graphics.stroke();
     } else {
       graphics.fillColor = new Color(202, 93, 43, 255);
       graphics.circle(enemy.x, enemy.y, enemy.radius);
@@ -164,13 +208,14 @@ export class CombatRenderer {
   }
 
   private drawProjectile(graphics: Graphics, projectile: Readonly<ProjectileSnapshot>): void {
-    graphics.strokeColor = new Color(34, 211, 238, 210);
+    const enemyShot = projectile.faction === 'enemy';
+    graphics.strokeColor = enemyShot ? new Color(248, 113, 113, 235) : new Color(34, 211, 238, 210);
     graphics.lineWidth = 3;
     const speed = Math.sqrt(projectile.vx * projectile.vx + projectile.vy * projectile.vy) || 1;
     graphics.moveTo(projectile.x, projectile.y);
     graphics.lineTo(projectile.x - (projectile.vx / speed) * 13, projectile.y - (projectile.vy / speed) * 13);
     graphics.stroke();
-    graphics.fillColor = new Color(235, 255, 255, 255);
+    graphics.fillColor = enemyShot ? new Color(255, 205, 205, 255) : new Color(235, 255, 255, 255);
     graphics.circle(projectile.x, projectile.y, projectile.radius);
     graphics.fill();
   }

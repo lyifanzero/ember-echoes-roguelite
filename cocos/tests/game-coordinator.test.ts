@@ -104,6 +104,11 @@ function continueToNextStage(coordinator: GameCoordinator, routeId: 'salvage-fie
   const coordinator = new GameCoordinator();
   startRun(coordinator, ['ember-repeater', 'star-ring-blade']);
   clearStage(coordinator);
+  continueToNextStage(coordinator, 'quiet-crater');
+  clearStage(coordinator);
+  continueToNextStage(coordinator, 'quiet-crater');
+  clearStage(coordinator);
+  assert(coordinator.snapshot().screen === 'settlement', 'stage three should stop at settlement before extraction');
   coordinator.dispatch({ type: 'run.extract' });
   const afterExtract = coordinator.snapshot();
   coordinator.dispatch({ type: 'run.extract' });
@@ -124,10 +129,12 @@ function continueToNextStage(coordinator: GameCoordinator, routeId: 'salvage-fie
 {
   const coordinator = new GameCoordinator();
   startRun(coordinator, ['ember-repeater', 'star-ring-blade']);
-  clearStage(coordinator);
-  continueToNextStage(coordinator, 'rift-storm');
-  clearStage(coordinator);
-  continueToNextStage(coordinator, 'salvage-field');
+  for (let stage = 1; stage < 10; stage++) {
+    clearStage(coordinator);
+    coordinator.dispatch({ type: 'settlement.continue' });
+    coordinator.dispatch({ type: 'route.choose', routeId: 'quiet-crater' });
+    coordinator.consumeEvents();
+  }
   clearStage(coordinator);
   const cargoBeforeVictory = coordinator.snapshot().run.cargoCount;
   coordinator.dispatch({ type: 'settlement.continue' });

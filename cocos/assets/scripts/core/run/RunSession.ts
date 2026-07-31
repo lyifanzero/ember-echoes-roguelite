@@ -3,12 +3,15 @@ import {
   PETS,
   ROUTES,
   UPGRADES,
+  DIFFICULTIES,
+  STAGES,
   findPet,
   findRoute,
 } from '../../content/content-registry';
 import { ProfileState } from '../profile/ProfileState';
 import { RunState, type GameMode, type RunScreen, type StageRecord } from './RunState';
-import type { EquipmentId, PetId, RouteId, UpgradeId } from '../contracts/ids';
+import { RouteGenerator } from './RouteGenerator';
+import type { DifficultyId, EquipmentId, PetId, RouteId, UpgradeId } from '../contracts/ids';
 import type { CombatOptions, CombatStats } from '../types';
 
 export class RunSession {
@@ -36,8 +39,16 @@ export class RunSession {
     return this.runState.selectedPet;
   }
 
+  public get difficulty(): DifficultyId {
+    return this.runState.difficulty;
+  }
+
   public get selectedEquipment(): EquipmentId[] {
     return this.runState.selectedEquipment;
+  }
+
+  public get equipmentInstances() {
+    return this.runState.equipmentLoadout.instances;
   }
 
   public get upgrades(): UpgradeId[] {
@@ -68,6 +79,12 @@ export class RunSession {
     this.runState.mode = mode;
   }
 
+  public selectDifficulty(difficulty: DifficultyId): boolean {
+    if (!DIFFICULTIES.some((item) => item.id === difficulty)) return false;
+    this.runState.difficulty = difficulty;
+    return true;
+  }
+
   public openPetSelection(): void {
     this.runState.screen = 'pet-select';
   }
@@ -76,14 +93,16 @@ export class RunSession {
     this.runState.screen = 'home';
   }
 
-  public selectPet(id: PetId): void {
+  public selectPet(id: PetId): boolean {
+    if (!this.profileState.unlockedPets.includes(id)) return false;
     this.runState.selectedPet = id;
     this.runState.screen = 'loadout';
+    return true;
   }
 
   public toggleEquipment(id: EquipmentId): boolean {
     const definition = EQUIPMENT.find((item) => item.id === id);
-    if (!definition) return false;
+    if (!definition || !this.profileState.unlockedEquipment.includes(id)) return false;
     const index = this.runState.selectedEquipment.indexOf(id);
     if (index >= 0) {
       this.runState.selectedEquipment.splice(index, 1);
@@ -97,6 +116,7 @@ export class RunSession {
   public startRun(): boolean {
     if (this.runState.selectedEquipment.length !== 2) return false;
     this.runState.resetForNewRun();
+    this.runState.equipmentLoadout.resetFromIds(this.runState.selectedEquipment);
     return true;
   }
 
@@ -124,25 +144,34 @@ export class RunSession {
     if (this.runState.selectedEquipment.includes('crystal-shield')) {
       damageReduction += 0.2;
     }
+    const stage = STAGES.find((item) => item.stage === this.runState.stage) ?? STAGES[STAGES.length - 1];
+    const difficulty = DIFFICULTIES.find((item) => item.id === this.runState.difficulty) ?? DIFFICULTIES[0];
     const stageScale = this.runState.mode === 'endless' ? 1 : 1 + (this.runState.stage - 1) * 0.18;
     return {
       seed,
-      durationSeconds: this.runState.mode === 'endless' ? 180 : 38 + this.runState.stage * 7,
+      durationSeconds: this.runState.mode === 'endless' ? 180 : stage.durationSeconds,
       maxHp,
       moveSpeed,
       precision: pet.precision,
       damageMultiplier,
       fireRateMultiplier,
       damageReduction: Math.min(0.55, damageReduction),
-      equipment: [...this.runState.selectedEquipment],
-      enemyHealthMultiplier: route.enemyHealthMultiplier * stageScale,
-      enemySpeedMultiplier: route.enemySpeedMultiplier * (1 + (this.runState.stage - 1) * 0.05),
-      spawnRateMultiplier: route.spawnRateMultiplier * (1 + (this.runState.stage - 1) * 0.09),
+      equipment: this.runState.equipmentLoadout.ids.length > 0
+        ? this.runState.equipmentLoadout.ids
+        : [...this.runState.selectedEquipment],
+      enemyHealthMultiplier: route.enemyHealthMultiplier * stageScale * difficulty.enemyHealthMultiplier,
+      enemySpeedMultiplier: route.enemySpeedMultiplier * (1 + (this.runState.stage - 1) * 0.05) * difficulty.enemySpeedMultiplier,
+      spawnRateMultiplier: route.spawnRateMultiplier * (1 + (this.runState.stage - 1) * 0.09) * difficulty.spawnRateMultiplier,
+      enemyKinds: [...stage.enemyKinds],
+      eliteEverySeconds: stage.eliteChance > 0 ? stage.durationSeconds * (1 - stage.eliteChance) : Number.POSITIVE_INFINITY,
+      boss: stage.boss,
     };
   }
 
   public finishCombat(stats: CombatStats, survived: boolean): void {
     if (!survived) {
+      this.runState.cargoHold.onDefeat();
+      this.runState.cargoCount = this.runState.cargoHold.contents.reduce((sum, item) => sum + item.quantity, 0);
       this.runState.victory = false;
       this.runState.screen = 'result';
       return;
@@ -151,7 +180,9 @@ export class RunSession {
     const routeBonus = this.runState.route === 'salvage-field' ? 1 : 0;
     const luckyBonus = pet.luck >= 0.2 && stats.kills >= 8 ? 1 : 0;
     const cargoGain = 1 + routeBonus + luckyBonus;
-    this.runState.cargoCount += cargoGain;
+    for (let index = 0; index < cargoGain; index++) {
+      if (this.runState.cargoHold.add('recovered-parts') !== 'full') this.runState.cargoCount += 1;
+    }
     this.runState.records.push({
       stage: this.runState.stage,
       kills: stats.kills,
@@ -173,22 +204,31 @@ export class RunSession {
   }
 
   public continueFromSettlement(): void {
-    if (this.runState.stage >= 3) {
+    if (this.runState.stage >= 10) {
       this.runState.victory = true;
       this.runState.screen = 'result';
       return;
     }
+    const routeSeed = this.runState.stage * 7919 + this.runState.records.length * 97;
+    this.runState.routeSeed = routeSeed;
+    this.runState.routeChoices.length = 0;
+    this.runState.routeChoices.push(...new RouteGenerator(routeSeed).choicesForStage(this.runState.stage + 1).map((route) => route.id));
     this.runState.screen = 'route';
   }
 
   public canExtract(): boolean {
-    return this.runState.screen === 'settlement' && this.runState.cargoCount > 0 && !this.runState.cargoCommitted;
+    return this.runState.screen === 'settlement'
+      && [3, 6, 10].includes(this.runState.stage)
+      && this.runState.cargoCount > 0
+      && !this.runState.cargoCommitted;
   }
 
   public commitCargoToProfile(): number {
     if (this.runState.cargoCommitted || this.runState.cargoCount <= 0) return 0;
     const amount = this.runState.cargoCount;
     this.profileState.depositCargo(amount);
+    const cargo = this.runState.cargoHold.onSuccessfulExtraction();
+    this.profileState.depositItems(cargo.map((item) => ({ id: item.id, quantity: item.quantity })));
     this.runState.cargoCommitted = true;
     return amount;
   }

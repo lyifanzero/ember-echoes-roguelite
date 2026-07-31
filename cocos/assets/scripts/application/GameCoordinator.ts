@@ -1,5 +1,9 @@
 import { CombatSimulation } from '../core/CombatSimulation';
 import { RunSession } from '../core/run/RunSession';
+import { RunState } from '../core/run/RunState';
+import { ProfileState } from '../core/profile/ProfileState';
+import { LocalSaveAdapter } from '../platform/LocalSaveAdapter';
+import { ACHIEVEMENTS, EQUIPMENT, PETS, findEquipment } from '../content/content-registry';
 import type { RunScreen } from '../core/run/RunState';
 import type { GameCommand } from '../core/contracts/commands';
 import type { GameEvent } from '../core/contracts/events';
@@ -7,11 +11,18 @@ import type { AppSnapshot } from '../core/contracts/snapshots';
 import type { InputState } from '../core/types';
 
 export class GameCoordinator {
-  private readonly session = new RunSession();
+  private readonly session: RunSession;
+  private readonly saveAdapter: LocalSaveAdapter;
   private readonly events: GameEvent[] = [];
   private simulation: CombatSimulation | null = null;
   private movement: InputState = { x: 0, y: 0 };
   private settlementUpgradeApplied = false;
+
+  public constructor(saveAdapter = new LocalSaveAdapter()) {
+    this.saveAdapter = saveAdapter;
+    const save = saveAdapter.load();
+    this.session = new RunSession(new RunState(), new ProfileState(save.profile));
+  }
 
   public dispatch(command: GameCommand): void {
     if (command.type === 'screen.open') {
@@ -23,6 +34,10 @@ export class GameCoordinator {
     }
     if (command.type === 'mode.select') {
       this.session.selectMode(command.modeId);
+      return;
+    }
+    if (command.type === 'difficulty.select') {
+      this.session.selectDifficulty(command.difficultyId);
       return;
     }
     if (command.type === 'pet.select') {
@@ -52,8 +67,10 @@ export class GameCoordinator {
       this.session.commitCargoToProfile();
       this.session.returnHome();
       this.simulation = null;
+      this.recordSuccessfulRun(true);
       this.events.push({ type: 'cargo.changed' });
       this.events.push({ type: 'run.ended', result: 'extracted' });
+      this.persistProfile();
       return;
     }
     if (command.type === 'combat.move') {
@@ -77,6 +94,8 @@ export class GameCoordinator {
         const committed = this.session.commitCargoToProfile();
         if (committed > 0) this.events.push({ type: 'cargo.changed' });
         this.events.push({ type: 'run.ended', result: 'victory' });
+        this.recordSuccessfulRun(false);
+        this.persistProfile();
       }
       const nextScreen: RunScreen = this.session.runState.snapshot().screen;
       if (nextScreen !== 'combat') this.simulation = null;
@@ -87,7 +106,11 @@ export class GameCoordinator {
       return;
     }
     if (command.type === 'home.place') {
-      this.session.profileState.placeFurniture(command.furnitureId, command.slotId);
+      if (this.session.profileState.placeFurniture(command.furnitureId, command.slotId)) this.persistProfile();
+      return;
+    }
+    if (command.type === 'home.remove') {
+      if (this.session.profileState.removeFurniture(command.slotId)) this.persistProfile();
     }
   }
 
@@ -130,6 +153,10 @@ export class GameCoordinator {
     for (const event of this.simulation.consumeEvents()) {
       if (event.type === 'enemy-killed') {
         this.events.push({ type: 'enemy.killed', enemyId: event.enemyId, enemyKind: event.enemyKind, x: event.x, y: event.y });
+      } else if (event.type === 'elite-killed') {
+        this.events.push({ type: 'elite.killed', enemyId: event.enemyId, chestId: event.chestId });
+      } else if (event.type === 'boss-phase-changed') {
+        this.events.push({ type: 'boss.phase-changed', phase: event.phase });
       } else if (event.type === 'hit') {
         this.events.push({
           type: 'combat.hit',
@@ -144,10 +171,11 @@ export class GameCoordinator {
       } else if (event.type === 'player-hit') {
         this.events.push({ type: 'player.damaged', amount: event.damage });
       } else if (event.type === 'shot') {
-        this.events.push({ type: 'weapon.fired', weaponId: event.weaponId, sourceId: event.sourceId, x: event.x, y: event.y });
+        this.events.push({ type: 'weapon.fired', weaponId: event.weaponId, sourceId: event.sourceId, faction: event.faction, x: event.x, y: event.y });
       }
     }
-    if (this.simulation.player.hp <= 0 || this.simulation.stats.elapsed >= this.simulation.combatDuration) {
+    const bossDefeated = this.session.stage >= 10 && this.simulation.enemyCount === 0;
+    if (this.simulation.player.hp <= 0 || this.simulation.stats.elapsed >= this.simulation.combatDuration || bossDefeated) {
       this.finishCombat(this.simulation.player.hp > 0);
     }
   }
@@ -157,5 +185,37 @@ export class GameCoordinator {
     this.session.finishCombat(this.simulation.stats, survived);
     this.events.push(survived ? { type: 'stage.cleared', stage: this.session.stage } : { type: 'run.ended', result: 'defeat' });
     if (this.session.screen !== 'combat') this.simulation = null;
+  }
+
+  private persistProfile(): void {
+    this.saveAdapter.save(this.session.profileState.toSave(), { audioEnabled: true, musicVolume: 1, sfxVolume: 1 });
+  }
+
+  private recordSuccessfulRun(extracted: boolean): void {
+    if (extracted) this.session.profileState.recordAchievement('first-extraction');
+    if (!extracted) {
+      const totalDamage = this.session.records.reduce((sum, record) => sum + record.damageTaken, 0);
+      const newAchievements = this.session.profileState.achievementTracker.evaluate({
+        petId: this.session.selectedPet,
+        victory: true,
+        damageTaken: totalDamage,
+        weapons: this.session.selectedEquipment,
+        weaponKinds: this.session.selectedEquipment.map((id) => findEquipment(id).attackLanguage),
+        eliteKilledAtLowHealth: false,
+        difficulty: this.session.difficulty,
+      });
+      for (const achievement of newAchievements) {
+        this.session.profileState.recordAchievement(achievement);
+        const reward = ACHIEVEMENTS.find((item) => item.id === achievement)?.reward;
+        if (reward && PETS.some((pet) => pet.id === reward)) this.session.profileState.unlockPet(reward as typeof PETS[number]['id']);
+        if (reward && EQUIPMENT.some((item) => item.id === reward)) this.session.profileState.unlockEquipment(reward as typeof EQUIPMENT[number]['id']);
+      }
+      this.session.profileState.recordDifficulty(this.session.difficulty);
+    }
+    this.session.profileState.research.recordRun(
+      this.session.selectedPet,
+      this.session.selectedEquipment,
+      this.session.profileState.storedCargo.map((item) => item.id),
+    );
   }
 }

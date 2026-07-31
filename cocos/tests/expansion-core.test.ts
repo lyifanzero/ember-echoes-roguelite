@@ -1,0 +1,136 @@
+import { AudioDirector } from '../assets/scripts/audio/AudioDirector';
+import { CombatSimulation } from '../assets/scripts/core/CombatSimulation';
+import { EquipmentLoadout } from '../assets/scripts/core/run/EquipmentLoadout';
+import { CargoHold } from '../assets/scripts/core/run/CargoHold';
+import { RouteGenerator } from '../assets/scripts/core/run/RouteGenerator';
+import { parseSave } from '../assets/scripts/core/profile/SaveMigration';
+import { PETS, EQUIPMENT, LOOT, FURNITURE, STAGES } from '../assets/scripts/content/content-registry';
+import { AchievementTracker } from '../assets/scripts/core/profile/AchievementTracker';
+
+function assert(condition: unknown, message: string): asserts condition {
+  if (!condition) throw new Error(message);
+}
+
+{
+  assert(PETS.length === 8, 'A2 should expose eight playable pet definitions');
+  assert(PETS.slice(0, 3).every((pet) => pet.advantages.length === 2 && pet.builds.length === 2), 'A1 pets should retain two advantages and two viable builds');
+  assert(EQUIPMENT.filter((item) => item.category === '攻击武器' || item.category === '部署装置').length === 9, 'A2 should expose nine weapon definitions');
+  assert(LOOT.length === 12 && FURNITURE.length === 8 && STAGES.length === 10, 'A2 content counts should remain explicit and bounded');
+  const tracker = new AchievementTracker();
+  const first = tracker.evaluate({ petId: 'cat-scout', victory: true, damageTaken: 0, weapons: ['ember-repeater'], weaponKinds: ['repeater'], eliteKilledAtLowHealth: false, difficulty: 'brutal' });
+  assert(first.includes('no-damage') && first.includes('brutal-clear'), 'achievement conditions should be data-driven');
+  assert(tracker.evaluate({ petId: 'cat-scout', victory: true, damageTaken: 0, weapons: ['ember-repeater'], weaponKinds: ['repeater'], eliteKilledAtLowHealth: false, difficulty: 'brutal' }).length === 0, 'achievements should be idempotent');
+}
+
+{
+  const railgun = new CombatSimulation({ autoSpawn: false, equipment: ['rift-railgun'] });
+  railgun.spawnEnemy('juggernaut', 240, 0);
+  railgun.update(0.01, { x: 0, y: 0 });
+  assert(railgun.projectileCount === 1, 'railgun should create one physical piercing projectile');
+  let pierce = 0;
+  railgun.visitProjectiles((projectile) => { pierce = projectile.pierceRemaining; });
+  assert(pierce > 0, 'railgun projectile should carry a bounded pierce budget');
+
+  const shotgun = new CombatSimulation({ autoSpawn: false, equipment: ['slag-shotgun'] });
+  shotgun.spawnEnemy('scavenger', 200, 0);
+  shotgun.update(0.01, { x: 0, y: 0 });
+  assert(shotgun.projectileCount === 5, 'shotgun should emit a bounded spread of physical pellets');
+
+  const sprayer = new CombatSimulation({ autoSpawn: false, equipment: ['forge-sprayer'] });
+  sprayer.spawnEnemy('scavenger', 100, 0);
+  sprayer.spawnEnemy('scavenger', 120, 20);
+  sprayer.update(0.6, { x: 0, y: 0 });
+  assert(sprayer.stats.damageDealt > 0, 'sprayer should deal cone damage without projectile drift');
+
+  const arc = new CombatSimulation({ autoSpawn: false, equipment: ['arc-coil'] });
+  arc.spawnEnemy('scavenger', 100, 0);
+  arc.spawnEnemy('scavenger', 125, 0);
+  arc.update(0.01, { x: 0, y: 0 });
+  assert(arc.stats.damageDealt > 18, 'arc coil should chain through nearby targets with falloff');
+}
+
+{
+  const simulation = new CombatSimulation({ autoSpawn: false, seed: 19, equipment: ['crystal-shield'] });
+  const ranger = simulation.spawnEnemy('ranger', 260, 0);
+  const support = simulation.spawnEnemy('support', -260, 0);
+  const juggernaut = simulation.spawnEnemy('juggernaut', 180, 160);
+  const elite = simulation.spawnEnemy('elite', 100, -100);
+  const boss = simulation.spawnEnemy('boss', 240, -160);
+  assert(ranger && support && juggernaut && elite && boss, 'expanded enemy pool should spawn all configured archetypes');
+  simulation.update(0.05, { x: 0, y: 0 });
+  assert(ranger.phase === 'ranged', 'ranger should keep a ranged behavior phase');
+  assert(support.phase === 'support', 'support enemy should expose a support phase');
+  assert(juggernaut.phase === 'approach', 'juggernaut should retain slow approach behavior');
+  assert(elite.phase === 'windup', 'elite should combine a readable charge telegraph');
+  assert(boss.phase === 'phase-one', 'boss should expose an explicit first phase');
+  for (let frame = 0; frame < 180; frame++) simulation.update(1 / 60, { x: 0, y: 0 });
+  const snapshot = simulation.snapshot();
+  assert(snapshot.projectiles.some((projectile) => projectile.faction === 'enemy') || simulation.consumeEvents().some((event) => event.type === 'shot' && event.faction === 'enemy'), 'enemy projectiles must retain an enemy faction');
+}
+
+{
+  const simulation = new CombatSimulation({ autoSpawn: false, seed: 23, enemyHealthMultiplier: 0.01 });
+  const elite = simulation.spawnEnemy('elite', 80, 0);
+  const boss = simulation.spawnEnemy('boss', 120, 0);
+  assert(elite && boss, 'elite and boss should be addressable through the simulation facade');
+  assert(simulation.damageEnemy(elite.id, 9999), 'elite should accept lethal damage');
+  simulation.damageEnemy(boss.id, 8);
+  simulation.update(0.01, { x: 0, y: 0 });
+  const events = simulation.consumeEvents();
+  assert(events.filter((event) => event.type === 'elite-killed').length === 1, 'elite loot event should be emitted exactly once');
+  assert(events.some((event) => event.type === 'boss-phase-changed'), 'boss should emit a phase change event when its threshold is crossed');
+}
+
+{
+  const loadout = new EquipmentLoadout();
+  assert(loadout.acquire('ember-repeater') === 'added', 'first attack should occupy a slot');
+  assert(loadout.acquire('ember-repeater') === 'added', 'attack duplicates may occupy separate slots');
+  assert(loadout.acquire('crystal-shield') === 'added', 'defense module should occupy a shared slot');
+  assert(loadout.acquire('crystal-shield') === 'merged', 'duplicate defense should merge instead of occupying a second slot');
+  const instance = loadout.instances.find((item) => item?.equipmentId === 'crystal-shield');
+  assert(instance && instance.level === 2, 'merged defense should advance one level');
+  loadout.merge(instance.instanceId);
+  assert(loadout.merge(instance.instanceId) === 'requires-specialization', 'level-three progression should require a specialization choice');
+  assert(loadout.chooseSpecialization(instance.instanceId, 'a'), 'level-three specialization should be selectable once');
+  assert(!loadout.chooseSpecialization(instance.instanceId, 'b'), 'specializations must be mutually exclusive');
+  assert(loadout.merge(instance.instanceId) === 'merged', 'selected specialization should allow further progression');
+}
+
+{
+  const cargo = new CargoHold(3, 1);
+  assert(cargo.add('recovered-parts') === 'added', 'cargo should accept a common item');
+  assert(cargo.add('recovered-parts') === 'stacked', 'stackable cargo should merge');
+  assert(cargo.add('display-relic') === 'full', 'two-slot relic should respect capacity');
+  const secureCargo = new CargoHold(3, 1);
+  secureCargo.add('recovered-parts');
+  assert(secureCargo.secureCurrentItem(0), 'one item should fit the secure slot');
+  secureCargo.add('blueprint-chip');
+  const retained = secureCargo.onDefeat();
+  assert(retained.length === 1 && retained[0].secure, 'defeat should retain secure cargo only');
+}
+
+{
+  const first = new RouteGenerator(77).generate();
+  const second = new RouteGenerator(77).generate();
+  assert(JSON.stringify(first) === JSON.stringify(second), 'route generation should be fixed-seed reproducible');
+  assert(first.length === 10 && first[2].canExtract && first[5].canExtract && first[9].boss, 'stages three, six and ten should expose extraction boundaries');
+}
+
+{
+  const migrated = parseSave(JSON.stringify({ version: 1, profile: { cargoStored: 2, placedFurniture: [] }, settings: { audioEnabled: true }, activeRun: { cargoCount: 99 } }));
+  assert(migrated.version === 2, 'old save should migrate to the current version');
+  assert(!Object.prototype.hasOwnProperty.call(migrated, 'activeRun'), 'permanent saves must exclude active runs');
+  assert(parseSave('{broken').profile.cargoStored === 0, 'corrupt saves should fall back safely');
+}
+
+{
+  const audio = new AudioDirector();
+  assert(audio.request('combat.weapon-shot'), 'first cue should play');
+  assert(!audio.request('combat.weapon-shot'), 'high-frequency cue should be throttled');
+  audio.update(0.1);
+  assert(audio.request('combat.weapon-shot'), 'cue should be reusable after its cooldown');
+  audio.setMuted(true);
+  assert(!audio.request('combat.player-hit'), 'mute should suppress all buses');
+}
+
+console.log('Cocos expansion core test passed: enemy factions, equipment progression, cargo, routes, saves and audio.');

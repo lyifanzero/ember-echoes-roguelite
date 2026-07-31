@@ -1,5 +1,5 @@
-import type { EquipmentId, EnemyId, GameModeId, PetId, RouteId, UpgradeId } from './ids';
-import type { EnemyPhase } from '../types';
+import type { AchievementId, CargoId, DifficultyId, EquipmentId, EnemyId, GameModeId, PetId, RouteId, UpgradeId } from './ids';
+import type { EnemyPhase, ProjectileFaction } from '../types';
 
 export interface Vec2Snapshot {
   x: number;
@@ -24,6 +24,7 @@ export interface EnemySnapshot extends Vec2Snapshot {
 
 export interface ProjectileSnapshot extends Vec2Snapshot {
   id: number;
+  faction: ProjectileFaction;
   radius: number;
   vx: number;
   vy: number;
@@ -72,8 +73,11 @@ export interface StageRecordSnapshot {
 export interface RunSnapshot {
   screen: 'title' | 'home' | 'pet-select' | 'loadout' | 'combat' | 'settlement' | 'route' | 'result';
   mode: GameModeId;
+  difficulty: DifficultyId;
   stage: number;
   route: RouteId;
+  routeChoices: readonly RouteId[];
+  routeSeed: number;
   cargoCount: number;
   victory: boolean;
   records: readonly StageRecordSnapshot[];
@@ -82,6 +86,19 @@ export interface RunSnapshot {
 export interface ProfileSnapshot {
   cargoStored: number;
   placedFurniture: readonly { slotId: string; furnitureId: string }[];
+  cargoInventory?: readonly { id: CargoId; quantity: number }[];
+  unlockedPets?: readonly PetId[];
+  unlockedEquipment?: readonly EquipmentId[];
+  achievements?: readonly AchievementId[];
+  difficultyCompletions?: readonly DifficultyId[];
+  research?: ResearchSnapshot;
+}
+
+export interface ResearchSnapshot {
+  runsCompleted: number;
+  weaponsSeen: readonly EquipmentId[];
+  petsCompleted: readonly PetId[];
+  discoveredCargo: readonly CargoId[];
 }
 
 export interface AppSnapshot {

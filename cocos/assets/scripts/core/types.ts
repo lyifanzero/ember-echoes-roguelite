@@ -8,7 +8,8 @@ export interface Vec2Value {
 export interface InputState extends Vec2Value {}
 
 export type EnemyKind = EnemyId;
-export type EnemyPhase = 'approach' | 'windup' | 'dash' | 'recover';
+export type EnemyPhase = 'approach' | 'windup' | 'dash' | 'recover' | 'ranged' | 'support' | 'phase-one' | 'phase-two' | 'defeated';
+export type ProjectileFaction = 'player' | 'enemy';
 
 export interface PlayerState extends Vec2Value {
   radius: number;
@@ -32,6 +33,10 @@ export interface EnemyState extends Vec2Value {
   vx: number;
   vy: number;
   orbitHitCooldown: number;
+  attackCooldown: number;
+  summonCooldown: number;
+  phaseIndex: number;
+  telegraphRemaining: number;
 }
 
 export interface ProjectileState extends Vec2Value {
@@ -39,6 +44,9 @@ export interface ProjectileState extends Vec2Value {
   id: number;
   weaponId: EquipmentId;
   sourceId: number;
+  faction: ProjectileFaction;
+  pierceRemaining: number;
+  hitEnemyIds: number[];
   radius: number;
   vx: number;
   vy: number;
@@ -62,9 +70,11 @@ export interface TurretState extends Vec2Value {
 }
 
 export type CombatEvent =
-  | { type: 'shot'; x: number; y: number; weaponId: EquipmentId; sourceId: number }
+  | { type: 'shot'; x: number; y: number; weaponId: EquipmentId; sourceId: number; faction: ProjectileFaction }
   | { type: 'hit'; x: number; y: number; damage: number; enemyId: number; enemyKind: EnemyKind; weaponId: EquipmentId; sourceId: number }
   | { type: 'enemy-killed'; x: number; y: number; enemyId: number; enemyKind: EnemyKind; weaponId: EquipmentId; sourceId: number }
+  | { type: 'elite-killed'; x: number; y: number; enemyId: number; enemyKind: EnemyKind; sourceId: number; chestId: string }
+  | { type: 'boss-phase-changed'; x: number; y: number; enemyId: number; enemyKind: EnemyKind; phase: number }
   | { type: 'player-hit'; damage: number };
 
 export interface CombatOptions {
@@ -83,4 +93,7 @@ export interface CombatOptions {
   enemyHealthMultiplier?: number;
   enemySpeedMultiplier?: number;
   spawnRateMultiplier?: number;
+  enemyKinds?: EnemyKind[];
+  eliteEverySeconds?: number;
+  boss?: boolean;
 }

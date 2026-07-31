@@ -15,14 +15,25 @@ export class CollisionSystem {
 
   public static applyProjectileHits(world: CombatWorld): void {
     world.projectiles.forEachActive((projectile) => {
+      if (projectile.faction === 'enemy') {
+        const hitRadius = world.player.radius + projectile.radius;
+        if (distanceSquared(world.player, projectile) <= hitRadius * hitRadius) {
+          world.projectiles.release(projectile);
+          world.damagePlayer(projectile.damage);
+        }
+        return;
+      }
       const hitEnemy = world.enemies.findActive((enemy) => {
+        if (projectile.hitEnemyIds.includes(enemy.id)) return false;
         const hitRadius = enemy.radius + projectile.radius;
         return distanceSquared(enemy, projectile) <= hitRadius * hitRadius;
       });
       if (!hitEnemy) {
         return;
       }
-      world.projectiles.release(projectile);
+      projectile.hitEnemyIds.push(hitEnemy.id);
+      if (projectile.pierceRemaining <= 0) world.projectiles.release(projectile);
+      else projectile.pierceRemaining -= 1;
       world.stats.hits++;
       world.damageEnemy(hitEnemy, projectile.damage, projectile.weaponId, projectile.sourceId);
     });

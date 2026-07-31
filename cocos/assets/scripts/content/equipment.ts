@@ -49,6 +49,38 @@ export const EQUIPMENT: readonly EquipmentDefinition[] = Object.freeze([
     description: '定时在当前位置展开炮塔，独立锁定附近目标。',
     tradeoff: '阵地战强，频繁转场时收益下降',
   },
+  {
+    id: 'rift-railgun',
+    name: '裂隙轨道枪',
+    category: '攻击武器',
+    attackLanguage: '超远程贯穿 · 重炮充能',
+    description: '自动锁定高威胁目标并贯穿沿途敌人。',
+    tradeoff: '充能慢，害怕侧翼包围',
+  },
+  {
+    id: 'slag-shotgun',
+    name: '铸渣霰弹器',
+    category: '攻击武器',
+    attackLanguage: '近距离爆发 · 扇面清群',
+    description: '向最近目标方向发射扇面弹丸。',
+    tradeoff: '距离增加后效率快速下降',
+  },
+  {
+    id: 'forge-sprayer',
+    name: '熔炉喷射器',
+    category: '攻击武器',
+    attackLanguage: '短程持续 · 火焰压制',
+    description: '持续追踪近处敌群，维持站位即可输出。',
+    tradeoff: '瞬间爆发和远程处理较弱',
+  },
+  {
+    id: 'arc-coil',
+    name: '电弧线圈',
+    category: '攻击武器',
+    attackLanguage: '连锁电弧 · 密集清场',
+    description: '从最近目标开始在附近敌人间跳跃。',
+    tradeoff: '附近目标不足时浪费跃迁次数',
+  },
 ]);
 
 export const EMBER_REPEATER: CombatWeaponDefinition & {
@@ -141,3 +173,30 @@ export const SENTRY_NODE: CombatWeaponDefinition & {
   damage: 9,
 });
 
+export const RIFT_RAILGUN: CombatWeaponDefinition & {
+  kind: 'railgun'; attackInterval: number; projectileSpeed: number; projectileLife: number;
+  projectileRadius: number; range: number; damage: number; pierce: number;
+} = Object.freeze({
+  ...EQUIPMENT[6], kind: 'railgun', attackInterval: 2.1, projectileSpeed: 820,
+  projectileLife: 1.5, projectileRadius: 7, range: 760, damage: 42, pierce: 3,
+});
+
+export const SLAG_SHOTGUN: CombatWeaponDefinition & {
+  kind: 'shotgun'; attackInterval: number; projectileSpeed: number; projectileLife: number;
+  projectileRadius: number; range: number; damage: number; pelletCount: number; spread: number;
+} = Object.freeze({
+  ...EQUIPMENT[7], kind: 'shotgun', attackInterval: 1.05, projectileSpeed: 530,
+  projectileLife: 0.72, projectileRadius: 4, range: 300, damage: 7, pelletCount: 5, spread: 0.22,
+});
+
+export const FORGE_SPRAYER: CombatWeaponDefinition & {
+  kind: 'sprayer'; attackInterval: number; range: number; damage: number; cone: number;
+} = Object.freeze({
+  ...EQUIPMENT[8], kind: 'sprayer', attackInterval: 0.16, range: 190, damage: 3.5, cone: 0.5,
+});
+
+export const ARC_COIL: CombatWeaponDefinition & {
+  kind: 'arc-coil'; attackInterval: number; range: number; damage: number; jumps: number; falloff: number;
+} = Object.freeze({
+  ...EQUIPMENT[9], kind: 'arc-coil', attackInterval: 1.4, range: 230, damage: 18, jumps: 4, falloff: 0.72,
+});

@@ -36,15 +36,19 @@ export function renderSettlement(context: UiRenderContext): void {
     context.addText(upgrade.description, -86, y - 18, 11, 460, 22, PALETTE.muted, 'left');
     context.addClickRegion(160, y, 540, 82, !context.upgradeAppliedThisSettlement, () => chooseUpgrade(context, upgrade.id));
   });
-  context.addButton(run.stage >= 3 ? '完成撤离结算' : '选择下一片区域', 165, -210, 250, 46, context.upgradeAppliedThisSettlement, () => {
-    context.dispatch({ type: 'settlement.continue' });
+  const extractionStage = run.stage === 3 || run.stage === 6 || run.stage === 10;
+  context.addButton(extractionStage ? '完成撤离结算' : '选择下一片区域', 165, -210, 250, 46, context.upgradeAppliedThisSettlement, () => {
+    context.dispatch(extractionStage ? { type: 'run.extract' } : { type: 'settlement.continue' });
     context.syncScreen(true);
   }, 'primary');
 }
 
 export function renderRoute(context: UiRenderContext): void {
   context.addSectionTitle('REGION SCAN · THREE CHOICES', `第 ${context.snapshot.run.stage + 1} 关降落区域`, '三张区域卡共享物资池；差异来自敌人生态、战斗规则与风险收益。');
-  ROUTES.forEach((route, index) => {
+  const routeChoices = context.snapshot.run.routeChoices.length > 0
+    ? context.snapshot.run.routeChoices
+    : ROUTES.filter((route) => route.id !== 'boss-core').slice(0, 3).map((route) => route.id);
+  routeChoices.map((id) => ROUTES.find((route) => route.id === id)).filter((route): route is typeof ROUTES[number] => Boolean(route)).forEach((route, index) => {
     const x = -300 + index * 300;
     const color = index === 0 ? PALETTE.ember : index === 1 ? PALETTE.violet : PALETTE.cyan;
     context.drawPanel(x, -2, 270, 302, color, PALETTE.panelCool);
@@ -55,7 +59,7 @@ export function renderRoute(context: UiRenderContext): void {
     context.addText('所有区域都可能掉落密封物资箱', x, -84, 10, 220, 26, PALETTE.green, 'center');
     context.addButton('选择降落坐标', x, -122, 210, 40, true, () => chooseRoute(context, route.id), index === 0 ? 'primary' : 'secondary');
   });
-  context.addText('路线种子已记录 · 无免费刷新 · 第 3 关后统一撤离', 0, -224, 12, 650, 22, PALETTE.muted, 'center');
+  context.addText('路线种子已记录 · 无免费刷新 · 第 3/6/10 关可撤离', 0, -224, 12, 650, 22, PALETTE.muted, 'center');
 }
 
 export function renderResult(context: UiRenderContext): void {
