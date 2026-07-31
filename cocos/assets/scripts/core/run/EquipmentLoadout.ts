@@ -1,5 +1,6 @@
 import { EQUIPMENT } from '../../content/content-registry';
-import type { EquipmentId } from '../contracts/ids';
+import type { EquipmentId, EquipmentSource } from '../contracts/ids';
+import type { EquipmentSlotSnapshot } from '../contracts/snapshots';
 import type { WeaponLevel, WeaponSpecialization } from '../contracts/content-schema';
 
 export interface EquipmentInstance {
@@ -8,6 +9,7 @@ export interface EquipmentInstance {
   level: WeaponLevel;
   specialization: WeaponSpecialization | null;
   overclocked: boolean;
+  source: EquipmentSource;
 }
 
 export type EquipmentAcquireResult = 'added' | 'merged' | 'requires-specialization' | 'full' | 'rejected';
@@ -23,10 +25,10 @@ export class EquipmentLoadout {
     return loadout;
   }
 
-  public resetFromIds(ids: readonly EquipmentId[]): void {
+  public resetFromIds(ids: readonly EquipmentId[], source: EquipmentSource = 'starter'): void {
     this.slots.fill(null);
     this.nextInstanceId = 1;
-    for (const id of ids) this.acquire(id);
+    for (const id of ids) this.acquire(id, source);
   }
 
   public get instances(): readonly (EquipmentInstance | null)[] {
@@ -37,7 +39,19 @@ export class EquipmentLoadout {
     return this.slots.flatMap((slot) => slot ? [slot.equipmentId] : []);
   }
 
-  public acquire(equipmentId: EquipmentId): EquipmentAcquireResult {
+  public snapshot(): readonly (EquipmentSlotSnapshot | null)[] {
+    return this.slots.map((slot, slotIndex) => slot ? {
+      slotIndex,
+      instanceId: slot.instanceId,
+      equipmentId: slot.equipmentId,
+      level: slot.level,
+      specialization: slot.specialization,
+      overclocked: slot.overclocked,
+      source: slot.source,
+    } : null);
+  }
+
+  public acquire(equipmentId: EquipmentId, source: EquipmentSource = 'reward'): EquipmentAcquireResult {
     const definition = EQUIPMENT.find((item) => item.id === equipmentId);
     if (!definition) return 'rejected';
     const existing = this.slots.find((slot) => slot?.equipmentId === equipmentId) ?? null;
@@ -53,6 +67,7 @@ export class EquipmentLoadout {
       level: 1,
       specialization: null,
       overclocked: false,
+      source,
     };
     return 'added';
   }
@@ -90,6 +105,7 @@ export class EquipmentLoadout {
       level: 1,
       specialization: null,
       overclocked: false,
+      source: 'replacement',
     };
     return true;
   }

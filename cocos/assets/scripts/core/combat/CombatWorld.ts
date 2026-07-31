@@ -257,6 +257,7 @@ export class CombatWorld {
         radius: enemy.radius,
         hp: enemy.hp,
         maxHp: enemy.maxHp,
+        telegraphRemaining: enemy.telegraphRemaining,
       });
     });
       this.projectiles.forEachActive((projectile) => {
@@ -270,6 +271,15 @@ export class CombatWorld {
         vy: projectile.vy,
       });
     });
+    const boss = this.boss
+      ? (() => {
+        const bossEnemy = this.enemies.findActive((enemy) => enemy.kind === 'boss');
+        return {
+          phase: bossEnemy?.phase === 'phase-two' ? 'phase-two' : bossEnemy?.phase === 'defeated' ? 'defeated' : 'phase-one',
+          telegraphRemaining: bossEnemy?.telegraphRemaining ?? 0,
+        } as const;
+      })()
+      : null;
     return {
       player: { ...this.player },
       enemies,
@@ -281,6 +291,9 @@ export class CombatWorld {
       enemyCount: this.enemies.activeCount,
       projectileCount: this.projectiles.activeCount,
       equipment: [...this.equipment] as CombatSnapshot['equipment'],
+      drops: [],
+      boss,
+      elitePresent: this.enemies.findActive((enemy) => enemy.kind === 'elite') !== null,
     };
   }
 

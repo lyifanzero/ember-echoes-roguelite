@@ -1,7 +1,6 @@
-import type { AudioCueId, EnemyId, EquipmentId } from './ids';
+import type { AudioCueId, DropId, DropKind, EnemyId, EquipmentId, RewardId, SkillId } from './ids';
 import type { ProjectileFaction } from '../types';
 
-export type DropKind = 'sealed-cargo';
 export type RunResult = 'victory' | 'defeat' | 'extracted';
 
 export type GameEvent =
@@ -12,7 +11,12 @@ export type GameEvent =
   | { type: 'elite.killed'; enemyId: number; chestId: string }
   | { type: 'boss.phase-changed'; phase: number }
   | { type: 'player.damaged'; amount: number }
-  | { type: 'drop.spawned'; dropId: string; dropKind: DropKind }
+  | { type: 'drop.spawned'; dropId: DropId; dropKind: DropKind }
+  | { type: 'experience.gained'; amount: number; total: number }
+  | { type: 'skill.chosen'; skillId: SkillId; level: number }
+  | { type: 'equipment.changed'; instanceId?: number }
+  | { type: 'reward.pending'; rewardId: RewardId; kind: 'experience-level-up' | 'equipment-chest' | 'sealed-cargo' }
+  | { type: 'reward.resolved'; rewardId: RewardId }
   | { type: 'stage.cleared'; stage: number }
   | { type: 'cargo.changed' }
   | { type: 'run.ended'; result: RunResult }

@@ -1,4 +1,4 @@
-import type { EnemyId, EquipmentId } from './contracts/ids';
+import type { EnemyId, EnemyPhase, EquipmentId } from './contracts/ids';
 
 export interface Vec2Value {
   x: number;
@@ -8,7 +8,6 @@ export interface Vec2Value {
 export interface InputState extends Vec2Value {}
 
 export type EnemyKind = EnemyId;
-export type EnemyPhase = 'approach' | 'windup' | 'dash' | 'recover' | 'ranged' | 'support' | 'phase-one' | 'phase-two' | 'defeated';
 export type ProjectileFaction = 'player' | 'enemy';
 
 export interface PlayerState extends Vec2Value {

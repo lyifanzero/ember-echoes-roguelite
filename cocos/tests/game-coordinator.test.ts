@@ -38,6 +38,21 @@ function continueToNextStage(coordinator: GameCoordinator, routeId: 'salvage-fie
 {
   const coordinator = new GameCoordinator();
   startRun(coordinator, ['ember-repeater', 'star-ring-blade']);
+  const buildBeforeRun = coordinator.snapshot().build;
+  assert(buildBeforeRun.equipmentSlots.length === 6, 'build snapshot should expose all six equipment slots before combat');
+  assert(buildBeforeRun.equipmentSlots.filter((slot) => slot !== null).every((slot) => slot?.source === 'starter'), 'starter equipment should carry its source in the snapshot');
+  assert(buildBeforeRun.stats.sources.some((source) => source.source === 'pet' && source.sourceId === 'cat-scout'), 'build snapshot should expose stat provenance');
+  const beforeCombat = coordinator.snapshot().run;
+  assert(beforeCombat.pendingRewards.length === 0 && beforeCombat.cargoHold.items.length === 0, 'new runs should expose empty transient reward and cargo state');
+  const activeBuild = coordinator.snapshot().build;
+  assert(activeBuild.equipmentSlots.filter((slot) => slot !== null).length === 2, 'active build should use the run loadout as the equipment source of truth');
+  assert(coordinator.snapshot().run.cargoCommitted === false, 'active run state should remain transient and uncommitted');
+  coordinator.consumeEvents();
+}
+
+{
+  const coordinator = new GameCoordinator();
+  startRun(coordinator, ['ember-repeater', 'star-ring-blade']);
   const events = runFrames(coordinator, 420);
   assert(
     events.some((event) => event.type === 'weapon.fired' && event.weaponId === 'ember-repeater' && event.sourceId === 0),

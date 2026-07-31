@@ -10,8 +10,10 @@ import {
 } from '../../content/content-registry';
 import { ProfileState } from '../profile/ProfileState';
 import { RunState, type GameMode, type RunScreen, type StageRecord } from './RunState';
+import { EquipmentLoadout } from './EquipmentLoadout';
 import { RouteGenerator } from './RouteGenerator';
-import type { DifficultyId, EquipmentId, PetId, RouteId, UpgradeId } from '../contracts/ids';
+import type { CargoId, DifficultyId, EquipmentId, PetId, RewardId, RouteId, SkillId, UpgradeId } from '../contracts/ids';
+import type { BuildSnapshot, BuildStatSourceSnapshot } from '../contracts/snapshots';
 import type { CombatOptions, CombatStats } from '../types';
 
 export class RunSession {
@@ -69,6 +71,66 @@ export class RunSession {
 
   public get cargoCount(): number {
     return this.runState.cargoCount;
+  }
+
+  public buildSnapshot(): BuildSnapshot {
+    const pet = findPet(this.runState.selectedPet);
+    let maxHp = pet.maxHp;
+    let moveSpeed = pet.moveSpeed;
+    let damageMultiplier = pet.damageMultiplier;
+    let fireRateMultiplier = 1;
+    let damageReduction = pet.damageReduction;
+    const sources: BuildStatSourceSnapshot[] = [
+      { stat: 'max-hp', source: 'pet', sourceId: pet.id, value: pet.maxHp },
+      { stat: 'move-speed', source: 'pet', sourceId: pet.id, value: pet.moveSpeed },
+      { stat: 'precision', source: 'pet', sourceId: pet.id, value: pet.precision },
+      { stat: 'damage', source: 'pet', sourceId: pet.id, value: pet.damageMultiplier },
+      { stat: 'damage-reduction', source: 'pet', sourceId: pet.id, value: pet.damageReduction },
+      { stat: 'luck', source: 'pet', sourceId: pet.id, value: pet.luck },
+    ];
+    for (const upgrade of this.runState.upgrades) {
+      if (upgrade === 'volatile-core') {
+        damageMultiplier *= 1.18;
+        maxHp -= 10;
+        sources.push({ stat: 'damage', source: 'upgrade', sourceId: upgrade, value: 0.18 });
+        sources.push({ stat: 'max-hp', source: 'upgrade', sourceId: upgrade, value: -10 });
+      } else if (upgrade === 'rapid-servos') {
+        fireRateMultiplier *= 1.16;
+        moveSpeed *= 0.93;
+        sources.push({ stat: 'fire-rate', source: 'upgrade', sourceId: upgrade, value: 0.16 });
+        sources.push({ stat: 'move-speed', source: 'upgrade', sourceId: upgrade, value: -0.07 });
+      } else if (upgrade === 'reinforced-suit') {
+        damageReduction += 0.12;
+        maxHp += 8;
+        damageMultiplier *= 0.92;
+        sources.push({ stat: 'damage-reduction', source: 'upgrade', sourceId: upgrade, value: 0.12 });
+        sources.push({ stat: 'max-hp', source: 'upgrade', sourceId: upgrade, value: 8 });
+        sources.push({ stat: 'damage', source: 'upgrade', sourceId: upgrade, value: -0.08 });
+      }
+    }
+    if (this.runState.equipmentLoadout.ids.includes('crystal-shield')) {
+      damageReduction += 0.2;
+      sources.push({ stat: 'damage-reduction', source: 'equipment', sourceId: 'crystal-shield', value: 0.2 });
+    }
+    const loadout = this.runState.equipmentLoadout.ids.length > 0
+      ? this.runState.equipmentLoadout
+      : EquipmentLoadout.fromIds(this.runState.selectedEquipment);
+    return {
+      selectedPet: this.runState.selectedPet,
+      selectedEquipment: [...this.runState.selectedEquipment],
+      upgrades: [...this.runState.upgrades],
+      equipmentSlots: loadout.snapshot(),
+      stats: {
+        maxHp,
+        moveSpeed,
+        precision: pet.precision,
+        damageMultiplier,
+        fireRateMultiplier,
+        damageReduction: Math.min(0.55, damageReduction),
+        luck: pet.luck,
+        sources,
+      },
+    };
   }
 
   public get victory(): boolean {
@@ -217,10 +279,68 @@ export class RunSession {
   }
 
   public canExtract(): boolean {
-    return this.runState.screen === 'settlement'
-      && [3, 6, 10].includes(this.runState.stage)
-      && this.runState.cargoCount > 0
-      && !this.runState.cargoCommitted;
+    return this.runState.canExtract();
+  }
+
+  public chooseSkill(skillId: SkillId): boolean {
+    if (this.runState.screen !== 'settlement' || this.runState.skillPoints <= 0) return false;
+    if (!UPGRADES.some((upgrade) => upgrade.id === skillId)) return false;
+    this.runState.skillPoints -= 1;
+    this.runState.upgrades.push(skillId);
+    return true;
+  }
+
+  public acquireEquipment(equipmentId: EquipmentId): boolean {
+    if (this.runState.screen !== 'combat' && this.runState.screen !== 'settlement') return false;
+    return this.runState.equipmentLoadout.acquire(equipmentId) === 'added';
+  }
+
+  public mergeEquipment(instanceId: number): boolean {
+    if (this.runState.screen !== 'combat' && this.runState.screen !== 'settlement') return false;
+    const result = this.runState.equipmentLoadout.merge(instanceId);
+    return result === 'merged';
+  }
+
+  public replaceEquipment(slotIndex: number, equipmentId: EquipmentId): boolean {
+    if (this.runState.screen !== 'combat' && this.runState.screen !== 'settlement') return false;
+    return this.runState.equipmentLoadout.replace(slotIndex, equipmentId);
+  }
+
+  public abandonEquipment(instanceId: number): boolean {
+    if (this.runState.screen !== 'combat' && this.runState.screen !== 'settlement') return false;
+    return this.runState.equipmentLoadout.remove(instanceId);
+  }
+
+  public specializeEquipment(instanceId: number, specialization: 'a' | 'b'): boolean {
+    if (this.runState.screen !== 'combat' && this.runState.screen !== 'settlement') return false;
+    return this.runState.equipmentLoadout.chooseSpecialization(instanceId, specialization);
+  }
+
+  public overclockEquipment(instanceId: number, enabled: boolean): boolean {
+    if (this.runState.screen !== 'combat' && this.runState.screen !== 'settlement') return false;
+    return this.runState.equipmentLoadout.chooseOverclock(instanceId, enabled);
+  }
+
+  public chooseCargo(rewardId: RewardId, cargoId: CargoId, replaceIndex?: number): boolean {
+    const rewardIndex = this.runState.pendingRewards.findIndex((reward) => reward.id === rewardId && reward.kind === 'sealed-cargo');
+    if (rewardIndex < 0) return false;
+    const reward = this.runState.pendingRewards[rewardIndex];
+    if (reward.kind !== 'sealed-cargo' || !reward.choices.includes(cargoId)) return false;
+    const result = replaceIndex === undefined
+      ? this.runState.cargoHold.add(cargoId)
+      : this.runState.cargoHold.replace(replaceIndex, cargoId);
+    if (result === 'full') return false;
+    this.runState.pendingRewards.splice(rewardIndex, 1);
+    this.syncCargoCount();
+    return true;
+  }
+
+  public protectCargo(slotIndex: number): boolean {
+    return this.runState.cargoHold.secureCurrentItem(slotIndex);
+  }
+
+  private syncCargoCount(): void {
+    this.runState.cargoCount = this.runState.cargoHold.contents.reduce((sum, item) => sum + item.quantity, 0);
   }
 
   public commitCargoToProfile(): number {

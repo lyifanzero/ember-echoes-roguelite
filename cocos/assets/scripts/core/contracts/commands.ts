@@ -1,4 +1,4 @@
-import type { DifficultyId, EquipmentId, FurnitureId, GameModeId, HomeSlotId, PetId, RouteId, UpgradeId } from './ids';
+import type { CargoId, DifficultyId, EquipmentId, FurnitureId, GameModeId, HomeSlotId, PetId, RewardId, RouteId, SkillId, UpgradeId } from './ids';
 
 export type GameCommand =
   | { type: 'screen.open'; screen: 'title' | 'home' | 'pet-select' }
@@ -13,6 +13,16 @@ export type GameCommand =
   | { type: 'combat.move'; x: number; y: number }
   | { type: 'combat.tick'; deltaSeconds: number }
   | { type: 'upgrade.choose'; upgradeId: UpgradeId }
+  | { type: 'skill.choose'; skillId: SkillId }
+  | { type: 'equipment.acquire'; equipmentId: EquipmentId }
+  | { type: 'equipment.merge'; instanceId: number }
+  | { type: 'equipment.replace'; slotIndex: number; equipmentId: EquipmentId }
+  | { type: 'equipment.abandon'; instanceId: number }
+  | { type: 'equipment.specialize'; instanceId: number; specialization: 'a' | 'b' }
+  | { type: 'equipment.overclock'; instanceId: number; enabled: boolean }
+  | { type: 'cargo.choose'; rewardId: RewardId; cargoId: CargoId }
+  | { type: 'cargo.replace'; rewardId: RewardId; cargoId: CargoId; slotIndex: number }
+  | { type: 'cargo.protect'; slotIndex: number }
   | { type: 'settlement.continue' }
   | { type: 'route.choose'; routeId: RouteId }
   | { type: 'home.place'; furnitureId: FurnitureId; slotId: HomeSlotId }

@@ -1,5 +1,6 @@
 import { findLoot } from '../../content/loot';
 import type { CargoId } from '../contracts/ids';
+import type { CargoHoldSnapshot } from '../contracts/snapshots';
 
 export interface CargoItem {
   id: CargoId;
@@ -30,6 +31,16 @@ export class CargoHold {
 
   public get usedSecureSlots(): number {
     return this.items.reduce((sum, item) => sum + (item.secure ? item.slots * item.quantity : 0), 0);
+  }
+
+  public snapshot(): CargoHoldSnapshot {
+    return {
+      capacity: this.capacity,
+      secureCapacity: this.secureCapacity,
+      usedSlots: this.usedSlots,
+      usedSecureSlots: this.usedSecureSlots,
+      items: this.contents,
+    };
   }
 
   public add(id: CargoId, secure = false): CargoAddResult {

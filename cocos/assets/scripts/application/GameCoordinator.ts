@@ -87,6 +87,54 @@ export class GameCoordinator {
       }
       return;
     }
+    if (command.type === 'skill.choose') {
+      if (this.session.chooseSkill(command.skillId)) {
+        this.events.push({ type: 'skill.chosen', skillId: command.skillId, level: this.session.runState.level });
+      }
+      return;
+    }
+    if (command.type === 'equipment.acquire') {
+      if (this.session.acquireEquipment(command.equipmentId)) this.events.push({ type: 'equipment.changed' });
+      return;
+    }
+    if (command.type === 'equipment.merge') {
+      if (this.session.mergeEquipment(command.instanceId)) this.events.push({ type: 'equipment.changed', instanceId: command.instanceId });
+      return;
+    }
+    if (command.type === 'equipment.replace') {
+      if (this.session.replaceEquipment(command.slotIndex, command.equipmentId)) this.events.push({ type: 'equipment.changed' });
+      return;
+    }
+    if (command.type === 'equipment.abandon') {
+      if (this.session.abandonEquipment(command.instanceId)) this.events.push({ type: 'equipment.changed', instanceId: command.instanceId });
+      return;
+    }
+    if (command.type === 'equipment.specialize') {
+      if (this.session.specializeEquipment(command.instanceId, command.specialization)) this.events.push({ type: 'equipment.changed', instanceId: command.instanceId });
+      return;
+    }
+    if (command.type === 'equipment.overclock') {
+      if (this.session.overclockEquipment(command.instanceId, command.enabled)) this.events.push({ type: 'equipment.changed', instanceId: command.instanceId });
+      return;
+    }
+    if (command.type === 'cargo.choose') {
+      if (this.session.chooseCargo(command.rewardId, command.cargoId)) {
+        this.events.push({ type: 'cargo.changed' });
+        this.events.push({ type: 'reward.resolved', rewardId: command.rewardId });
+      }
+      return;
+    }
+    if (command.type === 'cargo.replace') {
+      if (this.session.chooseCargo(command.rewardId, command.cargoId, command.slotIndex)) {
+        this.events.push({ type: 'cargo.changed' });
+        this.events.push({ type: 'reward.resolved', rewardId: command.rewardId });
+      }
+      return;
+    }
+    if (command.type === 'cargo.protect') {
+      if (this.session.protectCargo(command.slotIndex)) this.events.push({ type: 'cargo.changed' });
+      return;
+    }
     if (command.type === 'settlement.continue') {
       if (this.session.screen !== 'settlement') return;
       this.session.continueFromSettlement();
@@ -121,11 +169,7 @@ export class GameCoordinator {
       screen: run.screen,
       mode: run.mode,
       run,
-      build: {
-        selectedPet: this.session.selectedPet,
-        selectedEquipment: [...this.session.selectedEquipment],
-        upgrades: [...this.session.upgrades],
-      },
+      build: this.session.buildSnapshot(),
       profile: this.session.profileState.snapshot(),
       combat: this.simulation?.snapshot() ?? null,
     };

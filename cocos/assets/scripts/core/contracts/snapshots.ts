@@ -1,5 +1,5 @@
-import type { AchievementId, CargoId, DifficultyId, EquipmentId, EnemyId, GameModeId, PetId, RouteId, UpgradeId } from './ids';
-import type { EnemyPhase, ProjectileFaction } from '../types';
+import type { AchievementId, BossPhase, CargoId, DifficultyId, DropId, DropKind, EnemyId, EnemyPhase, EquipmentId, EquipmentSource, GameModeId, PetId, RewardId, RouteId, SkillId, UpgradeId } from './ids';
+import type { ProjectileFaction } from '../types';
 
 export interface Vec2Snapshot {
   x: number;
@@ -20,6 +20,7 @@ export interface EnemySnapshot extends Vec2Snapshot {
   radius: number;
   hp: number;
   maxHp: number;
+  telegraphRemaining: number;
 }
 
 export interface ProjectileSnapshot extends Vec2Snapshot {
@@ -55,12 +56,56 @@ export interface CombatSnapshot {
   enemyCount: number;
   projectileCount: number;
   equipment: readonly EquipmentId[];
+  drops: readonly DropSnapshot[];
+  boss: BossSnapshot | null;
+  elitePresent: boolean;
+}
+
+export interface DropSnapshot extends Vec2Snapshot {
+  id: DropId;
+  kind: DropKind;
+  remainingLife: number;
+}
+
+export interface BossSnapshot {
+  phase: BossPhase;
+  telegraphRemaining: number;
+}
+
+export interface EquipmentSlotSnapshot {
+  slotIndex: number;
+  instanceId: number;
+  equipmentId: EquipmentId;
+  level: 1 | 2 | 3 | 4 | 5;
+  specialization: 'a' | 'b' | null;
+  overclocked: boolean;
+  source: EquipmentSource;
+}
+
+export interface BuildStatSourceSnapshot {
+  stat: 'max-hp' | 'move-speed' | 'precision' | 'damage' | 'fire-rate' | 'damage-reduction' | 'luck';
+  source: 'pet' | 'upgrade' | 'equipment' | 'skill';
+  sourceId: PetId | UpgradeId | EquipmentId | SkillId;
+  value: number;
+}
+
+export interface BuildStatsSnapshot {
+  maxHp: number;
+  moveSpeed: number;
+  precision: number;
+  damageMultiplier: number;
+  fireRateMultiplier: number;
+  damageReduction: number;
+  luck: number;
+  sources: readonly BuildStatSourceSnapshot[];
 }
 
 export interface BuildSnapshot {
   selectedPet: PetId;
   selectedEquipment: readonly EquipmentId[];
   upgrades: readonly UpgradeId[];
+  equipmentSlots: readonly (EquipmentSlotSnapshot | null)[];
+  stats: BuildStatsSnapshot;
 }
 
 export interface StageRecordSnapshot {
@@ -79,9 +124,37 @@ export interface RunSnapshot {
   routeChoices: readonly RouteId[];
   routeSeed: number;
   cargoCount: number;
+  cargoHold: CargoHoldSnapshot;
+  experience: number;
+  experienceToNextLevel: number;
+  level: number;
+  skillPoints: number;
+  pendingRewards: readonly PendingRewardSnapshot[];
+  canExtract: boolean;
+  cargoCommitted: boolean;
   victory: boolean;
   records: readonly StageRecordSnapshot[];
 }
+
+export interface CargoItemSnapshot {
+  id: CargoId;
+  quantity: number;
+  slots: 1 | 2;
+  secure: boolean;
+}
+
+export interface CargoHoldSnapshot {
+  capacity: number;
+  secureCapacity: number;
+  usedSlots: number;
+  usedSecureSlots: number;
+  items: readonly CargoItemSnapshot[];
+}
+
+export type PendingRewardSnapshot =
+  | { id: RewardId; kind: 'experience-level-up'; choices: readonly SkillId[] }
+  | { id: RewardId; kind: 'equipment-chest'; choices: readonly EquipmentId[]; elite: boolean }
+  | { id: RewardId; kind: 'sealed-cargo'; choices: readonly CargoId[]; elite: boolean };
 
 export interface ProfileSnapshot {
   cargoStored: number;

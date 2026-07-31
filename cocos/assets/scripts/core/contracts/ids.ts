@@ -20,6 +20,14 @@ export type RouteId =
   | 'ash-dunes' | 'frozen-yard' | 'silent-dock'
   | 'red-canyon' | 'signal-spire' | 'boss-core';
 export type UpgradeId = 'volatile-core' | 'rapid-servos' | 'reinforced-suit';
+export type SkillId = UpgradeId;
+export type EnemyPhase = 'approach' | 'windup' | 'dash' | 'recover' | 'ranged' | 'support' | 'phase-one' | 'phase-two' | 'defeated';
+export type BossPhase = 'phase-one' | 'phase-two' | 'defeated';
+export type EquipmentSource = 'starter' | 'reward' | 'replacement';
+export type DropKind = 'experience' | 'healing' | 'equipment-chest' | 'sealed-cargo';
+export type PendingRewardKind = 'experience-level-up' | 'equipment-chest' | 'sealed-cargo';
+export type RewardId = StableId<'reward'>;
+export type DropId = StableId<'drop'>;
 export type FurnitureId = 'memorial-lamp' | 'relay-console' | 'salvage-cabinet' | 'star-map-table' | 'reactor-vase' | 'crew-bench' | 'archive-frame' | 'signal-lantern';
 export type HomeSlotId = 'habitat-slot-1' | 'habitat-slot-2' | 'habitat-slot-3' | 'habitat-slot-4';
 export type CargoId =
