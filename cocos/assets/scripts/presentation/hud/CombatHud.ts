@@ -29,7 +29,7 @@ export class CombatHud {
     const route = findRoute(snapshot.run.route);
     this.hudMain.string = [
       `${findPet(snapshot.build.selectedPet).name}    HP ${Math.ceil(combat.player.hp)} / ${combat.player.maxHp}`,
-      `${snapshot.mode === 'endless' ? '无尽协议' : `远征 ${snapshot.run.stage}/3`}    ${remaining.toFixed(1)}s    击败 ${stats.kills}    命中 ${accuracy}%`,
+      `${snapshot.mode === 'endless' ? '无尽协议' : `远征第 ${snapshot.run.stage} 关`}    ${remaining.toFixed(1)}s    击败 ${stats.kills}    命中 ${accuracy}%`,
     ].join('\n');
     this.hudWeapons.string = `外置装备  ${snapshot.build.selectedEquipment.map((id) => findEquipment(id).name).join('  ·  ')}`;
     this.hudHint.string = `区域异变：${route.name} · ${route.reward}    |    WASD / 全屏拖动移动`;

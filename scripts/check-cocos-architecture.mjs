@@ -76,6 +76,28 @@ try {
   if (error?.code !== 'ENOENT') throw error;
 }
 
+try {
+  const systemsDirectory = path.join(scriptsRoot, 'core', 'combat', 'systems');
+  const simulationFile = path.join(scriptsRoot, 'core', 'CombatSimulation.ts');
+  const applicationFiles = await collectFiles(path.join(scriptsRoot, 'application'), (file) => file.endsWith('.ts'));
+  const systemFiles = await collectFiles(systemsDirectory, (file) => file.endsWith('.ts'));
+  const simulationSource = await readFile(simulationFile, 'utf8');
+  const applicationSources = await Promise.all(applicationFiles.map((file) => readFile(file, 'utf8')));
+  if (!applicationSources.some((source) => /\bCombatSimulation\b/.test(source))) {
+    violations.push('core/CombatSimulation.ts is not referenced by the application layer; combat systems would be isolated from the composition root.');
+  }
+  for (const file of systemFiles) {
+    const source = await readFile(file, 'utf8');
+    if (/@experimental\b/.test(source)) continue;
+    const className = path.basename(file, '.ts');
+    if (!new RegExp(`\\b${className}\\b`).test(simulationSource)) {
+      violations.push(`${relative(file)} is not composed by core/CombatSimulation.ts and must be referenced there or marked @experimental.`);
+    }
+  }
+} catch (error) {
+  if (error?.code !== 'ENOENT') throw error;
+}
+
 const metaFiles = await collectFiles(assetsRoot, (file) => file.endsWith('.meta'));
 const uuidOwners = new Map();
 for (const file of metaFiles) {

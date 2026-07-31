@@ -37,10 +37,27 @@ export function renderSettlement(context: UiRenderContext): void {
     context.addClickRegion(160, y, 540, 82, !context.upgradeAppliedThisSettlement, () => chooseUpgrade(context, upgrade.id));
   });
   const extractionStage = run.stage === 3 || run.stage === 6 || run.stage === 10;
-  context.addButton(extractionStage ? '完成撤离结算' : '选择下一片区域', 165, -210, 250, 46, context.upgradeAppliedThisSettlement, () => {
-    context.dispatch(extractionStage ? { type: 'run.extract' } : { type: 'settlement.continue' });
-    context.syncScreen(true);
-  }, 'primary');
+  const finalStage = run.stage === 10;
+  if (finalStage) {
+    context.addButton('完成最终结算', 165, -210, 250, 46, context.upgradeAppliedThisSettlement, () => {
+      context.dispatch({ type: 'settlement.continue' });
+      context.syncScreen(true);
+    }, 'primary');
+  } else if (extractionStage) {
+    context.addButton('完成撤离结算', 35, -210, 220, 46, context.upgradeAppliedThisSettlement, () => {
+      context.dispatch({ type: 'run.extract' });
+      context.syncScreen(true);
+    }, 'primary');
+    context.addButton('继续深入', 295, -210, 220, 46, context.upgradeAppliedThisSettlement, () => {
+      context.dispatch({ type: 'settlement.continue' });
+      context.syncScreen(true);
+    }, 'secondary');
+  } else {
+    context.addButton('选择下一片区域', 165, -210, 250, 46, context.upgradeAppliedThisSettlement, () => {
+      context.dispatch({ type: 'settlement.continue' });
+      context.syncScreen(true);
+    }, 'primary');
+  }
 }
 
 export function renderRoute(context: UiRenderContext): void {
@@ -59,7 +76,7 @@ export function renderRoute(context: UiRenderContext): void {
     context.addText('所有区域都可能掉落密封物资箱', x, -84, 10, 220, 26, PALETTE.green, 'center');
     context.addButton('选择降落坐标', x, -122, 210, 40, true, () => chooseRoute(context, route.id), index === 0 ? 'primary' : 'secondary');
   });
-  context.addText('路线种子已记录 · 无免费刷新 · 第 3/6/10 关可撤离', 0, -224, 12, 650, 22, PALETTE.muted, 'center');
+  context.addText('路线种子已记录 · 无免费刷新 · 第 3/6/10 关可撤离或继续', 0, -224, 12, 650, 22, PALETTE.muted, 'center');
 }
 
 export function renderResult(context: UiRenderContext): void {

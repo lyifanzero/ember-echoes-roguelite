@@ -82,6 +82,22 @@ function continueToNextStage(coordinator: GameCoordinator, routeId: 'salvage-fie
   const coordinator = new GameCoordinator();
   startRun(coordinator, ['ember-repeater', 'star-ring-blade']);
   clearStage(coordinator);
+  continueToNextStage(coordinator, 'quiet-crater');
+  clearStage(coordinator);
+  continueToNextStage(coordinator, 'quiet-crater');
+  clearStage(coordinator);
+  assert(coordinator.snapshot().screen === 'settlement', 'stage three should expose the settlement decision');
+  coordinator.dispatch({ type: 'settlement.continue' });
+  assert(coordinator.snapshot().screen === 'route', 'settlement continue should open the next route at stage three');
+  coordinator.dispatch({ type: 'route.choose', routeId: 'quiet-crater' });
+  assert(coordinator.snapshot().run.stage === 4, 'settlement continue should make stage four reachable');
+  assert(coordinator.snapshot().profile.cargoStored === 0, 'continuing deeper must not deposit cargo');
+}
+
+{
+  const coordinator = new GameCoordinator();
+  startRun(coordinator, ['ember-repeater', 'star-ring-blade']);
+  clearStage(coordinator);
   coordinator.dispatch({ type: 'settlement.continue' });
   coordinator.dispatch({ type: 'route.choose', routeId: 'rift-storm' });
   coordinator.dispatch({ type: 'combat.tick', deltaSeconds: 1 / 60 });

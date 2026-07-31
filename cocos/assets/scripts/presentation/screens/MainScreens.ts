@@ -15,7 +15,7 @@ export function renderTitle(context: UiRenderContext): void {
   context.addText('温暖的尾迹号在等你返航。先选择这次开拓行动的协议。', -418, 126, 16, 720, 30, PALETTE.muted, 'left');
   context.drawPanel(-220, 15, 350, 126, context.snapshot.mode === 'expedition' ? PALETTE.ember : PALETTE.line, PALETTE.panel);
   context.addText('远征模式', -366, 46, 24, 270, 32, PALETTE.ink, 'left');
-  context.addText('10 关远征 · 局间整备 · 3/6/10 关撤离', -366, 12, 13, 290, 24, PALETTE.muted, 'left');
+  context.addText('远征流程验证 · 关末整备 · 可撤离或继续', -366, 12, 13, 290, 24, PALETTE.muted, 'left');
   context.addText('推荐', -62, 51, 11, 70, 20, PALETTE.emberBright, 'center');
   context.addClickRegion(-220, 15, 350, 126, true, () => {
     context.dispatch({ type: 'mode.select', modeId: 'expedition' });
@@ -37,7 +37,7 @@ export function renderTitle(context: UiRenderContext): void {
     context.dispatch({ type: 'screen.open', screen: 'home' });
     context.syncScreen(true);
   }, 'secondary');
-  context.addText('当前构建：A2 内容首版 · 键鼠 / 全屏触控 · N 可跳过战斗用于流程测试', 0, -235, 12, 780, 22, PALETTE.muted, 'center');
+  context.addText('Cocos A1 流程验证版 · 键鼠 / 全屏触控', 0, -235, 12, 780, 22, PALETTE.muted, 'center');
 }
 
 export function renderHome(context: UiRenderContext): void {
