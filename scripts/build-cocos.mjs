@@ -21,9 +21,11 @@ try {
 }
 
 await new Promise((resolve, reject) => {
-  const child = spawn(creator, ['--project', project, '--build', 'platform=web-desktop'], { stdio: 'inherit', windowsHide: true });
+  const child = spawn(creator, ['--project', project, '--build', 'platform=web-desktop;debug=false'], { stdio: 'inherit', windowsHide: true });
   child.once('error', reject);
-  child.once('exit', (code) => code === 0 ? resolve() : reject(new Error(`Cocos Creator exited with code ${code}.`)));
+  child.once('exit', (code) => code === 0 || code === 36
+    ? resolve()
+    : reject(new Error(`Cocos Creator exited with code ${code}.`)));
 });
 
 await access(path.join(generatedBuild, 'index.html'));
