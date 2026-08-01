@@ -138,6 +138,18 @@ export class RunSession {
     return this.runState.victory;
   }
 
+  public get level(): number {
+    return this.runState.level;
+  }
+
+  public get skillPoints(): number {
+    return this.runState.skillPoints;
+  }
+
+  public get pendingRewards() {
+    return this.runState.pendingRewards;
+  }
+
   public selectMode(mode: GameMode): void {
     this.runState.mode = mode;
   }
@@ -277,6 +289,7 @@ export class RunSession {
   }
 
   public continueFromSettlement(): void {
+    if (this.runState.screen !== 'settlement' || this.runState.pendingRewards.length > 0) return;
     if (this.runState.stage >= 10) {
       this.runState.victory = true;
       this.runState.screen = 'result';

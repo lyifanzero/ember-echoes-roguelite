@@ -53,7 +53,7 @@ export class GameCoordinator {
       return;
     }
     if (command.type === 'run.start') {
-      if (this.session.startRun()) this.beginCombat();
+      if (this.session.screen === 'loadout' && this.session.startRun()) this.beginCombat();
       return;
     }
     if (command.type === 'run.restart-stage') {
@@ -148,7 +148,7 @@ export class GameCoordinator {
       return;
     }
     if (command.type === 'settlement.continue') {
-      if (this.session.screen !== 'settlement') return;
+      if (this.session.screen !== 'settlement' || this.session.runState.pendingRewards.length > 0) return;
       this.session.continueFromSettlement();
       if (this.session.victory) {
         const committed = this.session.commitCargoToProfile();

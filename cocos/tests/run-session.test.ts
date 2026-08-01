@@ -52,6 +52,22 @@ function makeStats(kills: number): CombatStats {
 
 {
   const run = new RunSession();
+  run.selectPet('cat-scout');
+  run.toggleEquipment('ember-repeater');
+  run.toggleEquipment('star-ring-blade');
+  run.startRun();
+  assert(run.gainExperience(105).length === 1, 'experience should produce one deterministic level-up');
+  assert(run.level === 2 && run.skillPoints === 1 && run.pendingRewards.length === 1, 'level-up should expose a separate skill reward');
+  run.finishCombat(makeStats(10), true);
+  run.continueFromSettlement();
+  assert(run.screen === 'settlement', 'settlement continue must wait for pending skill selection');
+  assert(run.chooseSkill('volatile-core'), 'skill selection should consume the pending level-up reward');
+  run.continueFromSettlement();
+  assert(String(run.screen) === 'route', 'settlement should continue after the pending skill is resolved');
+}
+
+{
+  const run = new RunSession();
   run.selectMode('endless');
   run.selectPet('dog-warden');
   run.toggleEquipment('crystal-shield');

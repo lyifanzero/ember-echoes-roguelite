@@ -85,6 +85,7 @@ export class RunState {
     return this.screen === 'settlement'
       && [3, 6, 10].includes(this.stage)
       && this.cargoCount > 0
+      && this.pendingRewards.length === 0
       && !this.cargoCommitted;
   }
 }
