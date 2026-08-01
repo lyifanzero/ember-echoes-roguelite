@@ -18,4 +18,4 @@ Open the project with Creator 3.8.8:
 & 'D:\cocos-creator\Creator\3.8.8\CocosCreator.exe' --project 'E:\codex\game\cocos'
 ```
 
-Open `assets/scenes/Main.scene` and use Preview. From the repository root, `npm run build:cocos` invokes Creator's Web Desktop build and copies the result to `dist/cocos-preview/`. The command requires Creator 3.8.8 and the `COCOS_CREATOR` environment variable when it is installed outside the documented path. The UI is assembled by the Cocos adapter, while combat and run rules remain in pure TypeScript under `assets/scripts/core`.
+Open `assets/scenes/Main.scene` and use Preview. From the repository root, `npm run build:cocos` invokes Creator's Web Desktop build and copies the result to `dist/cocos-preview/`. Set `COCOS_PLATFORM=web-mobile` to build the narrow-screen target into `dist/cocos-preview-web-mobile/`. The command requires Creator 3.8.8 and the `COCOS_CREATOR` environment variable when it is installed outside the documented path. The UI is assembled by the Cocos adapter, while combat and run rules remain in pure TypeScript under `assets/scripts/core`.

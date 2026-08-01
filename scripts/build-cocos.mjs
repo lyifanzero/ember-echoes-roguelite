@@ -4,9 +4,15 @@ import path from 'node:path';
 
 const root = path.resolve(import.meta.dirname, '..');
 const project = path.join(root, 'cocos');
-const generatedBuild = path.join(project, 'build', 'web-desktop');
-const preview = path.join(root, 'dist', 'cocos-preview');
+const platform = process.env.COCOS_PLATFORM ?? 'web-desktop';
+const generatedBuild = path.join(project, 'build', platform);
+const preview = path.join(root, 'dist', platform === 'web-desktop' ? 'cocos-preview' : `cocos-preview-${platform}`);
 const creator = process.env.COCOS_CREATOR;
+
+if (!['web-desktop', 'web-mobile'].includes(platform)) {
+  console.error(`Unsupported Cocos Web platform: ${platform}. Use web-desktop or web-mobile.`);
+  process.exit(1);
+}
 
 if (!creator) {
   console.error('Set COCOS_CREATOR to the Cocos Creator 3.8.8 executable path before building the Cocos preview.');
@@ -21,7 +27,7 @@ try {
 }
 
 await new Promise((resolve, reject) => {
-  const child = spawn(creator, ['--project', project, '--build', 'platform=web-desktop'], { stdio: 'inherit', windowsHide: true });
+  const child = spawn(creator, ['--project', project, '--build', `platform=${platform}`], { stdio: 'inherit', windowsHide: true });
   child.once('error', reject);
   child.once('exit', (code) => code === 0 || code === 36
     ? resolve()

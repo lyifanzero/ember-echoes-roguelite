@@ -46,6 +46,7 @@ export class CombatSimulation {
     WeaponSystem.updateOrbitAngle(this.world, dt);
     CollisionSystem.applyOrbitBladeHits(this.world);
     this.world.updateDrops(dt);
+    this.world.recordPerformance();
   }
 
   public spawnEnemy(kind: EnemyKind, x: number, y: number): EnemyState | null {

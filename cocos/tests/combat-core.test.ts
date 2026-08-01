@@ -68,6 +68,14 @@ function deterministicSummary(seed: number, equipment: EquipmentId[]) {
 }
 
 {
+  const simulation = new CombatSimulation({ autoSpawn: false, enemyCapacity: 1, projectileCapacity: 1 });
+  assert(simulation.spawnEnemy('scavenger', 40, 0), 'bounded performance fixture should acquire its enemy slot');
+  assert(simulation.spawnEnemy('charger', 80, 0) === null, 'enemy pool should reject over-capacity spawns');
+  const performance = simulation.snapshot().performance;
+  assert(performance.peakEnemyCount === 1 && performance.enemyPoolRejections === 1, 'combat snapshot should expose enemy pool peak and rejection metrics');
+}
+
+{
   const simulation = new CombatSimulation({ autoSpawn: false, seed: 4 });
   const scavenger = simulation.spawnEnemy('scavenger', 180, 40);
   const charger = simulation.spawnEnemy('charger', -180, -40);

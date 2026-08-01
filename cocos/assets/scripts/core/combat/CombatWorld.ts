@@ -62,6 +62,8 @@ export class CombatWorld {
   public spawnCooldown = 0;
   public orbitAngle = 0;
   public eliteSpawned = false;
+  private peakEnemyCount = 0;
+  private peakProjectileCount = 0;
 
   public constructor(options: CombatOptions = {}) {
     this.autoSpawn = options.autoSpawn ?? true;
@@ -101,31 +103,39 @@ export class CombatWorld {
       damageDealt: 0,
       damageTaken: 0,
     };
+    this.recordPerformance();
+  }
+
+  public recordPerformance(): void {
+    this.peakEnemyCount = Math.max(this.peakEnemyCount, this.enemies.activeCount);
+    this.peakProjectileCount = Math.max(this.peakProjectileCount, this.projectiles.activeCount);
   }
 
   public spawnEnemy(kind: EnemyKind, x: number, y: number): EnemyState | null {
     const config = ENEMIES.find((enemy) => enemy.id === kind) ?? ENEMIES[0];
-    return this.enemies.acquire((enemy) => {
-      enemy.id = this.nextEntityId++;
-      enemy.kind = kind;
-      enemy.phase = 'approach';
-      enemy.x = x;
-      enemy.y = y;
-      enemy.radius = config.radius;
-      enemy.hp = config.maxHp * this.enemyHealthMultiplier;
-      enemy.maxHp = config.maxHp * this.enemyHealthMultiplier;
-      enemy.speed = config.speed * this.enemySpeedMultiplier;
-      enemy.contactDamage = config.contactDamage;
-      enemy.contactCooldown = 0;
-      enemy.phaseTimer = 0;
-      enemy.vx = 0;
-      enemy.vy = 0;
-      enemy.orbitHitCooldown = 0;
-      enemy.attackCooldown = config.attackInterval ?? 0;
-      enemy.summonCooldown = config.summonInterval ?? 0;
-      enemy.phaseIndex = 0;
-      enemy.telegraphRemaining = 0;
+    const enemy = this.enemies.acquire((item) => {
+      item.id = this.nextEntityId++;
+      item.kind = kind;
+      item.phase = 'approach';
+      item.x = x;
+      item.y = y;
+      item.radius = config.radius;
+      item.hp = config.maxHp * this.enemyHealthMultiplier;
+      item.maxHp = config.maxHp * this.enemyHealthMultiplier;
+      item.speed = config.speed * this.enemySpeedMultiplier;
+      item.contactDamage = config.contactDamage;
+      item.contactCooldown = 0;
+      item.phaseTimer = 0;
+      item.vx = 0;
+      item.vy = 0;
+      item.orbitHitCooldown = 0;
+      item.attackCooldown = config.attackInterval ?? 0;
+      item.summonCooldown = config.summonInterval ?? 0;
+      item.phaseIndex = 0;
+      item.telegraphRemaining = 0;
     });
+    this.recordPerformance();
+    return enemy;
   }
 
   public spawnAtEdge(kind: EnemyKind): void {
@@ -213,6 +223,7 @@ export class CombatWorld {
       this.stats.shotsFired++;
       this.events.push({ type: 'shot', x: projectile.x, y: projectile.y, weaponId, sourceId, faction });
     }
+    this.recordPerformance();
     return projectile;
   }
 
@@ -401,6 +412,12 @@ export class CombatWorld {
       enemyCount: this.enemies.activeCount,
       projectileCount: this.projectiles.activeCount,
       equipment: [...this.equipment] as CombatSnapshot['equipment'],
+      performance: {
+        peakEnemyCount: this.peakEnemyCount,
+        peakProjectileCount: this.peakProjectileCount,
+        enemyPoolRejections: this.enemies.rejectedAcquires,
+        projectilePoolRejections: this.projectiles.rejectedAcquires,
+      },
       drops,
       boss,
       elitePresent: this.enemies.findActive((enemy) => enemy.kind === 'elite') !== null,

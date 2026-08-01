@@ -47,6 +47,13 @@ export interface CombatStatsSnapshot {
   damageTaken: number;
 }
 
+export interface CombatPerformanceSnapshot {
+  peakEnemyCount: number;
+  peakProjectileCount: number;
+  enemyPoolRejections: number;
+  projectilePoolRejections: number;
+}
+
 export interface CombatSnapshot {
   player: PlayerSnapshot;
   enemies: readonly EnemySnapshot[];
@@ -61,6 +68,7 @@ export interface CombatSnapshot {
   drops: readonly DropSnapshot[];
   boss: BossSnapshot | null;
   elitePresent: boolean;
+  performance: CombatPerformanceSnapshot;
 }
 
 export interface DropSnapshot extends Vec2Snapshot {
