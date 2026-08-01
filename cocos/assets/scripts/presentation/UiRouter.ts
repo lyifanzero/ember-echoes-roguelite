@@ -168,7 +168,7 @@ export class UiRouter {
 
   private forwardEvent(event: GameEvent): void {
     this.combatRenderer.handleEvent(event, this.snapshot);
-    if (event.type === 'weapon.fired') this.audioDirector.request(findWeaponAudioCue(event.weaponId));
+    if (event.type === 'weapon.fired') this.audioDirector.request(event.faction === 'player' ? findWeaponAudioCue(event.weaponId) : 'combat.enemy-shot');
     if (event.type === 'combat.hit') this.audioDirector.request('combat.enemy-hit');
     if (event.type === 'player.damaged') this.audioDirector.request('combat.player-hit');
     if (event.type === 'elite.killed') this.audioDirector.request('combat.loot');

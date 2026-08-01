@@ -31,6 +31,7 @@ export const AUDIO_CUES: readonly AudioCueDefinition[] = Object.freeze([
   { id: 'combat.weapon.pulse-coil', bus: 'sfx', priority: 1, maxConcurrent: 8, cooldownSeconds: 0.06 },
   { id: 'combat.weapon.crystal-shield', bus: 'sfx', priority: 1, maxConcurrent: 4, cooldownSeconds: 0.1 },
   { id: 'combat.weapon.sentry-node', bus: 'sfx', priority: 1, maxConcurrent: 8, cooldownSeconds: 0.06 },
+  { id: 'combat.enemy-shot', bus: 'sfx', priority: 2, maxConcurrent: 8, cooldownSeconds: 0.08 },
 ]);
 
 const WEAPON_CUES: Readonly<Record<EquipmentId, AudioCueId>> = Object.freeze({

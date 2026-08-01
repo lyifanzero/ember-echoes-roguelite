@@ -72,6 +72,8 @@ export type AudioCueId =
   | 'combat.weapon.twin-arc'
   | 'combat.weapon.pulse-coil'
   | 'combat.weapon.crystal-shield'
-  | 'combat.weapon.sentry-node';
+  | 'combat.weapon.sentry-node'
+  | 'combat.enemy-shot';
+
 
 export type ContentId = PetId | EquipmentId | EnemyId | RouteId | UpgradeId | FurnitureId | CargoId | AchievementId | DifficultyId;
