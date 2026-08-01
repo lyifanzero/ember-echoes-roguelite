@@ -299,6 +299,15 @@ export class CombatRenderer {
     graphics.fillColor = PALETTE.danger;
     graphics.rect(-438, 188, 260 * ratio, 7);
     graphics.fill();
+    const experienceRatio = snapshot.run.experienceToNextLevel > 0
+      ? snapshot.run.experience / snapshot.run.experienceToNextLevel
+      : 0;
+    graphics.fillColor = new Color(18, 34, 42, 230);
+    graphics.rect(-438, 178, 260, 5);
+    graphics.fill();
+    graphics.fillColor = PALETTE.cyan;
+    graphics.rect(-438, 178, 260 * Math.max(0, Math.min(1, experienceRatio)), 5);
+    graphics.fill();
   }
 
   private drawTouchJoystick(graphics: Graphics, joystick: JoystickVisualState): void {

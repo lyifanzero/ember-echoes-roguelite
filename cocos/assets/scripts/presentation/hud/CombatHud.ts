@@ -30,7 +30,7 @@ export class CombatHud {
     this.hudMain.string = [
       `${findPet(snapshot.build.selectedPet).name}    HP ${Math.ceil(combat.player.hp)} / ${combat.player.maxHp}`,
       `${snapshot.mode === 'endless' ? '无尽协议' : `远征第 ${snapshot.run.stage} 关`}    ${remaining.toFixed(1)}s    击败 ${stats.kills}    命中 ${accuracy}%`,
-      `LV.${snapshot.run.level} 经验 ${Math.floor(snapshot.run.experience)}/${snapshot.run.experienceToNextLevel}    货舱 ${snapshot.run.cargoCount}    技能点 ${snapshot.run.skillPoints}`,
+      `LV.${snapshot.run.level} 经验 ${Math.floor(snapshot.run.experience)}/${snapshot.run.experienceToNextLevel}    货舱 ${snapshot.run.cargoHold.usedSlots}/${snapshot.run.cargoHold.capacity} · 安全 ${snapshot.run.cargoHold.usedSecureSlots}/${snapshot.run.cargoHold.secureCapacity}    技能点 ${snapshot.run.skillPoints}`,
     ].join('\n');
     const equipment = snapshot.build.equipmentSlots
       .filter((slot): slot is NonNullable<typeof slot> => slot !== null)
@@ -42,6 +42,7 @@ export class CombatHud {
         ? `维修 ${Math.floor(combat.player.repairEnergy)}%`
         : `节拍 ${Math.floor(combat.player.petRuleMeter)}%`;
     this.hudWeapons.string = `外置装备  ${equipment.join('  ·  ')}    ${petRule}`;
-    this.hudHint.string = `区域异变：${route.name} · ${route.reward}    |    WASD / 全屏拖动移动`;
+    const bossState = combat.boss ? `    Boss ${combat.boss.phase}` : combat.elitePresent ? '    精英已在场' : '';
+    this.hudHint.string = `区域异变：${route.name} · ${route.reward}${bossState}    |    WASD / 全屏拖动移动`;
   }
 }
