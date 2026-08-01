@@ -21,7 +21,7 @@ try {
 }
 
 await new Promise((resolve, reject) => {
-  const child = spawn(creator, ['--project', project, '--build', 'platform=web-desktop;debug=false'], { stdio: 'inherit', windowsHide: true });
+  const child = spawn(creator, ['--project', project, '--build', 'platform=web-desktop'], { stdio: 'inherit', windowsHide: true });
   child.once('error', reject);
   child.once('exit', (code) => code === 0 || code === 36
     ? resolve()

@@ -4,6 +4,11 @@ import type { AudioCueId } from '../core/contracts/ids';
 
 export type AudioPage = 'title' | 'combat' | 'loadout' | 'home';
 
+export interface AudioSourceLike {
+  clip?: unknown;
+  play(): void;
+}
+
 export class AudioDirector {
   public readonly music = new AudioBus('music');
   public readonly sfx = new AudioBus('sfx');
@@ -16,11 +21,10 @@ export class AudioDirector {
   };
   private muted = false;
   private currentPage: AudioPage = 'title';
-  private audioSource: { clip?: unknown; play(): void } | null = null;
+  private audioSource: AudioSourceLike | null = null;
 
-  public attach(node: unknown): void {
-    const host = node as { getComponent?(name: string): { clip?: unknown; play(): void } | null; addComponent?(name: string): { clip?: unknown; play(): void } };
-    this.audioSource = host.getComponent?.('AudioSource') ?? host.addComponent?.('AudioSource') ?? null;
+  public attach(source: AudioSourceLike | null): void {
+    this.audioSource = source;
   }
 
   public setMuted(muted: boolean): void {

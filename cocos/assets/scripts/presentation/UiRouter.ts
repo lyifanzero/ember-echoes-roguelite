@@ -1,4 +1,4 @@
-import { Node, profiler, ResolutionPolicy, view, type Color, type Label } from 'cc';
+import { AudioSource, Node, profiler, ResolutionPolicy, view, type Color, type Label } from 'cc';
 import { GameCoordinator } from '../application/GameCoordinator';
 import { ARENA } from '../content/content-registry';
 import { InputAdapter } from '../input/InputAdapter';
@@ -34,7 +34,7 @@ export class UiRouter {
   public onLoad(): void {
     profiler.hideStats();
     view.setDesignResolutionSize(ARENA.width, ARENA.height, ResolutionPolicy.SHOW_ALL);
-    this.audioDirector.attach(this.node);
+    this.audioDirector.attach(this.node.getComponent(AudioSource) ?? this.node.addComponent(AudioSource));
     this.inputAdapter.register();
   }
 

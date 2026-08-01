@@ -25,6 +25,8 @@ export class InputAdapter {
   private touchOrigin: Vec2Value = { x: 0, y: 0 };
   private touchCurrent: Vec2Value = { x: 0, y: 0 };
   private touchInput: InputState = { x: 0, y: 0 };
+  private lastUiTouchAt = -Infinity;
+  private lastUiTouchPosition: Vec2Value = { x: 0, y: 0 };
 
   public constructor(private readonly options: InputAdapterOptions) {}
 
@@ -111,7 +113,10 @@ export class InputAdapter {
     if (this.pointerSource !== null) return;
     const location = event.getUILocation();
     if (this.options.getScreen() !== 'combat') {
-      this.handleUiClick(this.screenToArena(location));
+      const position = this.screenToArena(location);
+      this.handleUiClick(position);
+      this.lastUiTouchAt = Date.now();
+      this.lastUiTouchPosition = position;
       return;
     }
     this.pointerSource = 'touch';
@@ -133,8 +138,10 @@ export class InputAdapter {
   private onMouseDown(event: EventMouse): void {
     if (this.pointerSource !== null || event.getButton() !== EventMouse.BUTTON_LEFT) return;
     const location = event.getUILocation();
+    const position = this.screenToArena(location);
+    if (this.isSyntheticMouseClick(position)) return;
     if (this.options.getScreen() !== 'combat') {
-      this.handleUiClick(this.screenToArena(location));
+      this.handleUiClick(position);
       return;
     }
     this.pointerSource = 'mouse';
@@ -163,6 +170,16 @@ export class InputAdapter {
         return;
       }
     }
+  }
+
+  private isSyntheticMouseClick(position: Vec2Value): boolean {
+    const elapsed = Date.now() - this.lastUiTouchAt;
+    if (elapsed < 0 || elapsed > 120) return false;
+    const dx = position.x - this.lastUiTouchPosition.x;
+    const dy = position.y - this.lastUiTouchPosition.y;
+    if (dx * dx + dy * dy > 12 * 12) return false;
+    this.lastUiTouchAt = -Infinity;
+    return true;
   }
 
   private beginPointer(x: number, y: number): void {
