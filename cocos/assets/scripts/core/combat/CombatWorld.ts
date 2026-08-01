@@ -40,7 +40,8 @@ export class CombatWorld {
   public readonly damageReduction: number;
   public readonly equipment: Set<string>;
   public readonly equipmentProgression: Partial<Record<EquipmentId, EquipmentProgression>>;
-  public readonly petId: PetId;
+  public readonly petId: PetId | null;
+  private lockedTargetId = 0;
   public readonly enemyHealthMultiplier: number;
   public readonly enemySpeedMultiplier: number;
   public readonly spawnRateMultiplier: number;
@@ -73,7 +74,7 @@ export class CombatWorld {
     this.damageReduction = clamp(options.damageReduction ?? 0, 0, 0.8);
     this.equipment = new Set(options.equipment ?? [EMBER_REPEATER.id, STAR_RING_BLADE.id]);
     this.equipmentProgression = options.equipmentProgression ?? {};
-    this.petId = options.petId ?? 'cat-scout';
+    this.petId = options.petId ?? null;
     this.enemyHealthMultiplier = options.enemyHealthMultiplier ?? 1;
     this.enemySpeedMultiplier = options.enemySpeedMultiplier ?? 1;
     this.spawnRateMultiplier = options.spawnRateMultiplier ?? 1;
@@ -140,7 +141,16 @@ export class CombatWorld {
   }
 
   public findNearestEnemy(range: number): EnemyState | null {
-    return this.findNearestEnemyFrom(this.player, range);
+    const nearest = this.findNearestEnemyFrom(this.player, range);
+    if (this.petId !== 'cat-scout') return nearest;
+    const locked = this.enemies.findActive((enemy) => enemy.id === this.lockedTargetId);
+    if (locked && distanceSquared(locked, this.player) <= range * range) {
+      this.player.petRuleMeter = Math.min(100, this.player.petRuleMeter + 1.2);
+      return locked;
+    }
+    this.lockedTargetId = nearest?.id ?? 0;
+    this.player.petRuleMeter = 0;
+    return nearest;
   }
 
   public findNearestEnemyFrom(origin: Vec2Value, range: number): EnemyState | null {
@@ -212,6 +222,10 @@ export class CombatWorld {
     this.events.push({ type: 'hit', x: enemy.x, y: enemy.y, damage, enemyId: enemy.id, enemyKind: enemy.kind, weaponId, sourceId });
     if (enemy.hp > 0) {
       return;
+    }
+    if (enemy.id === this.lockedTargetId) {
+      this.lockedTargetId = 0;
+      this.player.petRuleMeter = 0;
     }
     this.stats.kills++;
     this.events.push({ type: 'enemy-killed', x: enemy.x, y: enemy.y, enemyId: enemy.id, enemyKind: enemy.kind, weaponId, sourceId });
@@ -308,7 +322,8 @@ export class CombatWorld {
     const levelBonus = 1 + (progression.level - 1) * 0.1;
     const specializationBonus = progression.specialization === null ? 1 : 1.08;
     const overclockBonus = progression.overclocked ? 1.15 : 1;
-    return levelBonus * specializationBonus * overclockBonus;
+    const catLockBonus = this.petId === 'cat-scout' && id === EMBER_REPEATER.id && this.player.petRuleMeter >= 100 ? 1.12 : 1;
+    return levelBonus * specializationBonus * overclockBonus * catLockBonus;
   }
 
   public weaponFireRateMultiplier(id: EquipmentId): number {

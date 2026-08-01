@@ -125,6 +125,11 @@ function assert(condition: unknown, message: string): asserts condition {
   dog.spawnEnemy('scavenger', 100, 0);
   dog.update(13, { x: 0, y: 0 });
   assert(dog.snapshot().player.repairEnergy >= 0 && dog.snapshot().player.repairEnergy <= 100, 'dog repair energy should be bounded and visible');
+
+  const cat = new CombatSimulation({ autoSpawn: false, petId: 'cat-scout', equipment: ['ember-repeater'] });
+  cat.spawnEnemy('juggernaut', 260, 0);
+  for (let frame = 0; frame < 30; frame++) cat.update(0.05, { x: 0, y: 0 });
+  assert(cat.snapshot().player.petRuleMeter > 0, 'cat should expose a persistent target lock meter');
 }
 
 {
