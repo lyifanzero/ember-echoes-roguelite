@@ -8,7 +8,7 @@ import {
 import { FixedPool } from '../FixedPool';
 import { clamp, distanceSquared, normalized, SeededRandom } from '../math';
 import type { CombatSnapshot } from '../contracts/snapshots';
-import type { EnemyId, EquipmentId } from '../contracts/ids';
+import type { DropId, DropKind, EnemyId, EquipmentId, PetId } from '../contracts/ids';
 import type {
   CombatEvent,
   CombatOptions,
@@ -20,6 +20,8 @@ import type {
   TurretState,
   Vec2Value,
   ProjectileFaction,
+  DropState,
+  EquipmentProgression,
 } from '../types';
 
 export class CombatWorld {
@@ -37,6 +39,8 @@ export class CombatWorld {
   public readonly fireRateMultiplier: number;
   public readonly damageReduction: number;
   public readonly equipment: Set<string>;
+  public readonly equipmentProgression: Partial<Record<EquipmentId, EquipmentProgression>>;
+  public readonly petId: PetId;
   public readonly enemyHealthMultiplier: number;
   public readonly enemySpeedMultiplier: number;
   public readonly spawnRateMultiplier: number;
@@ -44,6 +48,7 @@ export class CombatWorld {
   public readonly eliteEverySeconds: number;
   public readonly boss: boolean;
   public readonly turrets: TurretState[] = [];
+  public readonly drops: DropState[] = [];
   public nextEntityId = 1;
   public shootCooldown = 0;
   public twinCooldown = 0;
@@ -67,6 +72,8 @@ export class CombatWorld {
     this.fireRateMultiplier = options.fireRateMultiplier ?? 1;
     this.damageReduction = clamp(options.damageReduction ?? 0, 0, 0.8);
     this.equipment = new Set(options.equipment ?? [EMBER_REPEATER.id, STAR_RING_BLADE.id]);
+    this.equipmentProgression = options.equipmentProgression ?? {};
+    this.petId = options.petId ?? 'cat-scout';
     this.enemyHealthMultiplier = options.enemyHealthMultiplier ?? 1;
     this.enemySpeedMultiplier = options.enemySpeedMultiplier ?? 1;
     this.spawnRateMultiplier = options.spawnRateMultiplier ?? 1;
@@ -82,6 +89,8 @@ export class CombatWorld {
       hp: options.maxHp ?? 100,
       maxHp: options.maxHp ?? 100,
       invulnerability: 0,
+      petRuleMeter: 0,
+      repairEnergy: 0,
     };
     this.stats = {
       elapsed: 0,
@@ -208,8 +217,70 @@ export class CombatWorld {
     this.events.push({ type: 'enemy-killed', x: enemy.x, y: enemy.y, enemyId: enemy.id, enemyKind: enemy.kind, weaponId, sourceId });
     if (enemy.kind === 'elite') {
       this.events.push({ type: 'elite-killed', x: enemy.x, y: enemy.y, enemyId: enemy.id, enemyKind: enemy.kind, sourceId, chestId: `elite-chest-${enemy.id}` });
+      this.spawnDrop('equipment-chest', enemy.x, enemy.y, 0);
+    } else {
+      const experience = enemy.kind === 'juggernaut' ? 8 : enemy.kind === 'ranger' || enemy.kind === 'support' ? 6 : 5;
+      this.spawnDrop('experience', enemy.x, enemy.y, experience);
+      const missingHealth = 1 - this.player.hp / Math.max(1, this.player.maxHp);
+      const deterministicRoll = ((enemy.id * 1103515245 + 12345) >>> 0) / 0x100000000;
+      if (deterministicRoll < 0.08 + missingHealth * 0.14) {
+        this.spawnDrop('healing', enemy.x, enemy.y, 18);
+      }
     }
     this.enemies.release(enemy);
+  }
+
+  public spawnDrop(kind: DropKind, x: number, y: number, amount: number): DropState | null {
+    if (this.drops.length >= 64) return null;
+    const drop = {
+      id: `drop-${this.nextEntityId++}` as DropId,
+      kind,
+      amount,
+      x,
+      y,
+      remainingLife: 90,
+    } satisfies DropState;
+    this.drops.push(drop);
+    return drop;
+  }
+
+  public collectDrop(dropId: DropId): DropState | null {
+    const index = this.drops.findIndex((drop) => drop.id === dropId);
+    if (index < 0) return null;
+    const drop = this.drops[index];
+    if (distanceSquared(drop, this.player) > 112 * 112) return null;
+    this.drops.splice(index, 1);
+    return { ...drop };
+  }
+
+  public updateDrops(dt: number): void {
+    for (let index = this.drops.length - 1; index >= 0; index--) {
+      this.drops[index].remainingLife -= dt;
+      if (this.drops[index].remainingLife <= 0) this.drops.splice(index, 1);
+    }
+  }
+
+  public healPlayer(amount: number): number {
+    const healed = Math.max(0, Math.min(amount, this.player.maxHp - this.player.hp));
+    this.player.hp += healed;
+    return healed;
+  }
+
+  public updatePetMovement(input: Vec2Value, dt: number): void {
+    if (this.petId !== 'rabbit-scavenger') return;
+    const moving = Math.abs(input.x) + Math.abs(input.y) > 0.01;
+    this.player.petRuleMeter = moving
+      ? Math.min(100, this.player.petRuleMeter + dt * 32)
+      : Math.max(0, this.player.petRuleMeter - dt * 10);
+  }
+
+  public registerEquipmentTrigger(equipmentId: EquipmentId): void {
+    if (this.petId !== 'dog-warden' || (equipmentId !== 'sentry-node' && equipmentId !== 'crystal-shield')) return;
+    this.player.repairEnergy = Math.min(100, this.player.repairEnergy + 25);
+    if (this.player.repairEnergy >= 100) {
+      this.player.repairEnergy = 0;
+      this.healPlayer(8);
+    }
   }
 
   public damagePlayer(damage: number): void {
@@ -218,6 +289,7 @@ export class CombatWorld {
     }
     const appliedDamage = damage * (1 - this.damageReduction);
     this.player.hp = Math.max(0, this.player.hp - appliedDamage);
+    if (this.petId === 'rabbit-scavenger') this.player.petRuleMeter = 0;
     this.player.invulnerability = 0.55;
     this.stats.damageTaken += appliedDamage;
     this.events.push({ type: 'player-hit', damage: appliedDamage });
@@ -226,7 +298,22 @@ export class CombatWorld {
   public sampleRepeaterDamage(): number {
     const precisionFloor = EMBER_REPEATER.damageMin
       + (EMBER_REPEATER.damageMax - EMBER_REPEATER.damageMin) * this.precision;
-    return this.random.range(precisionFloor, EMBER_REPEATER.damageMax) * this.damageMultiplier;
+    return this.random.range(precisionFloor, EMBER_REPEATER.damageMax) * this.damageMultiplier * this.weaponDamageMultiplier(EMBER_REPEATER.id);
+  }
+
+  public weaponDamageMultiplier(id: EquipmentId): number {
+    const progression = this.equipmentProgression[id];
+    if (!progression) return 1;
+    const levelBonus = 1 + (progression.level - 1) * 0.1;
+    const specializationBonus = progression.specialization === null ? 1 : 1.08;
+    const overclockBonus = progression.overclocked ? 1.15 : 1;
+    return levelBonus * specializationBonus * overclockBonus;
+  }
+
+  public weaponFireRateMultiplier(id: EquipmentId): number {
+    const progression = this.equipmentProgression[id];
+    if (!progression) return 1;
+    return 1 + (progression.level - 1) * 0.04 + (progression.overclocked ? 0.12 : 0);
   }
 
   public getOrbitBlades(): Vec2Value[] {
@@ -247,6 +334,13 @@ export class CombatWorld {
   public snapshot(): CombatSnapshot {
     const enemies: Array<CombatSnapshot['enemies'][number]> = [];
     const projectiles: Array<CombatSnapshot['projectiles'][number]> = [];
+    const drops: Array<CombatSnapshot['drops'][number]> = this.drops.map((drop) => ({
+      id: drop.id,
+      kind: drop.kind,
+      x: drop.x,
+      y: drop.y,
+      remainingLife: drop.remainingLife,
+    }));
     this.enemies.forEachActive((enemy) => {
       enemies.push({
         id: enemy.id,
@@ -291,7 +385,7 @@ export class CombatWorld {
       enemyCount: this.enemies.activeCount,
       projectileCount: this.projectiles.activeCount,
       equipment: [...this.equipment] as CombatSnapshot['equipment'],
-      drops: [],
+      drops,
       boss,
       elitePresent: this.enemies.findActive((enemy) => enemy.kind === 'elite') !== null,
     };

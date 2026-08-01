@@ -12,7 +12,10 @@ export type GameEvent =
   | { type: 'boss.phase-changed'; phase: number }
   | { type: 'player.damaged'; amount: number }
   | { type: 'drop.spawned'; dropId: DropId; dropKind: DropKind }
+  | { type: 'drop.collected'; dropId: DropId; dropKind: DropKind }
+  | { type: 'player.healed'; amount: number }
   | { type: 'experience.gained'; amount: number; total: number }
+  | { type: 'level.up'; level: number }
   | { type: 'skill.chosen'; skillId: SkillId; level: number }
   | { type: 'equipment.changed'; instanceId?: number }
   | { type: 'reward.pending'; rewardId: RewardId; kind: 'experience-level-up' | 'equipment-chest' | 'sealed-cargo' }

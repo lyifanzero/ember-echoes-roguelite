@@ -62,6 +62,16 @@ export type AudioCueId =
   | 'combat.elite-enter'
   | 'combat.boss-phase'
   | 'combat.loot'
-  | 'combat.extract';
+  | 'combat.extract'
+  | 'music.title'
+  | 'music.combat'
+  | 'music.loadout'
+  | 'music.home'
+  | 'combat.weapon.ember-repeater'
+  | 'combat.weapon.star-ring-blade'
+  | 'combat.weapon.twin-arc'
+  | 'combat.weapon.pulse-coil'
+  | 'combat.weapon.crystal-shield'
+  | 'combat.weapon.sentry-node';
 
 export type ContentId = PetId | EquipmentId | EnemyId | RouteId | UpgradeId | FurnitureId | CargoId | AchievementId | DifficultyId;

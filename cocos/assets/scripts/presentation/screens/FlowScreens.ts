@@ -7,6 +7,8 @@ import {
   type RouteId,
   type UpgradeId,
 } from '../../content/content-registry';
+import { findLoot } from '../../content/loot';
+import type { CargoId } from '../../core/contracts/ids';
 import { PALETTE, type UiRenderContext } from '../UiKit';
 
 export function renderSettlement(context: UiRenderContext): void {
@@ -19,13 +21,15 @@ export function renderSettlement(context: UiRenderContext): void {
   context.addText(pet.name, -420, 58, 21, 230, 28, PALETTE.ink, 'left');
   context.addText(`击败 ${record?.kills ?? 0}   承伤 ${record?.damageTaken ?? 0}`, -420, 22, 13, 230, 24, PALETTE.muted, 'left');
   context.addText('外置装备', -420, -18, 11, 230, 20, PALETTE.cyanSoft, 'left');
-  build.selectedEquipment.forEach((id, index) => {
-    const item = findEquipment(id);
-    context.addText(`${index + 1}. ${item.name} · LV.1`, -414, -48 - index * 28, 13, 240, 22, PALETTE.ink, 'left');
+  build.equipmentSlots.filter((slot): slot is NonNullable<typeof slot> => slot !== null).forEach((slot, index) => {
+    const item = findEquipment(slot.equipmentId);
+    context.addText(`${index + 1}. ${item.name} · LV.${slot.level}${slot.specialization ? ` · 专精${slot.specialization.toUpperCase()}` : ''}${slot.overclocked ? ' · 超频' : ''}`, -414, -48 - index * 28, 13, 240, 22, PALETTE.ink, 'left');
   });
   context.addText('本关回收', -420, -116, 11, 230, 20, PALETTE.green, 'left');
   context.addText(record?.cargo ?? '密封物资箱 ×1', -414, -144, 14, 240, 24, PALETTE.ink, 'left');
   context.addText(`货舱合计 ${run.cargoCount}`, -414, -174, 12, 230, 22, PALETTE.muted, 'left');
+  context.addText(`属性来源 ${build.stats.sources.length} 项 · 等级 ${run.level} · 技能点 ${run.skillPoints}`, 160, 132, 11, 540, 20, PALETTE.cyanSoft, 'center');
+  renderPendingReward(context);
   UPGRADES.forEach((upgrade, index) => {
     const y = 78 - index * 98;
     const chosen = context.upgradeAppliedThisSettlement && build.upgrades[build.upgrades.length - 1] === upgrade.id;
@@ -34,30 +38,51 @@ export function renderSettlement(context: UiRenderContext): void {
     context.addText(upgrade.benefit, 105, y + 20, 12, 160, 22, PALETTE.green, 'left');
     context.addText(upgrade.cost, 280, y + 20, 12, 150, 22, PALETTE.danger, 'left');
     context.addText(upgrade.description, -86, y - 18, 11, 460, 22, PALETTE.muted, 'left');
-    context.addClickRegion(160, y, 540, 82, !context.upgradeAppliedThisSettlement, () => chooseUpgrade(context, upgrade.id));
+    context.addClickRegion(160, y, 540, 82, context.snapshot.run.pendingRewards.length === 0 && !context.upgradeAppliedThisSettlement, () => chooseUpgrade(context, upgrade.id));
   });
   const extractionStage = run.stage === 3 || run.stage === 6 || run.stage === 10;
   const finalStage = run.stage === 10;
+  const canAdvance = context.upgradeAppliedThisSettlement && run.pendingRewards.length === 0;
   if (finalStage) {
-    context.addButton('完成最终结算', 165, -210, 250, 46, context.upgradeAppliedThisSettlement, () => {
+    context.addButton('完成最终结算', 165, -210, 250, 46, canAdvance, () => {
       context.dispatch({ type: 'settlement.continue' });
       context.syncScreen(true);
     }, 'primary');
   } else if (extractionStage) {
-    context.addButton('完成撤离结算', 35, -210, 220, 46, context.upgradeAppliedThisSettlement, () => {
+    context.addButton('完成撤离结算', 35, -210, 220, 46, canAdvance, () => {
       context.dispatch({ type: 'run.extract' });
       context.syncScreen(true);
     }, 'primary');
-    context.addButton('继续深入', 295, -210, 220, 46, context.upgradeAppliedThisSettlement, () => {
+    context.addButton('继续深入', 295, -210, 220, 46, canAdvance, () => {
       context.dispatch({ type: 'settlement.continue' });
       context.syncScreen(true);
     }, 'secondary');
   } else {
-    context.addButton('选择下一片区域', 165, -210, 250, 46, context.upgradeAppliedThisSettlement, () => {
+    context.addButton('选择下一片区域', 165, -210, 250, 46, canAdvance, () => {
       context.dispatch({ type: 'settlement.continue' });
       context.syncScreen(true);
     }, 'primary');
   }
+}
+
+function renderPendingReward(context: UiRenderContext): void {
+  const reward = context.snapshot.run.pendingRewards[0];
+  if (!reward) return;
+  const title = reward.kind === 'experience-level-up' ? '升级：选择一项技能' : reward.kind === 'equipment-chest' ? '装备箱：选择一件装备' : '密封物资箱：选择一件物资';
+  context.addText(title, 160, 110, 13, 540, 20, PALETTE.emberBright, 'center');
+  reward.choices.forEach((choice, index) => {
+    const label = reward.kind === 'experience-level-up'
+      ? UPGRADES.find((upgrade) => upgrade.id === choice)?.name ?? choice
+      : reward.kind === 'equipment-chest'
+        ? findEquipment(choice).name
+        : findLoot(choice as CargoId).name;
+    context.addButton(label, 20 + index * 145, 78, 132, 30, true, () => {
+      if (reward.kind === 'experience-level-up') context.dispatch({ type: 'skill.choose', skillId: choice });
+      if (reward.kind === 'equipment-chest') context.dispatch({ type: 'equipment.acquire', rewardId: reward.id, equipmentId: choice });
+      if (reward.kind === 'sealed-cargo') context.dispatch({ type: 'cargo.choose', rewardId: reward.id, cargoId: choice });
+      context.syncScreen(true);
+    }, index === 0 ? 'primary' : 'secondary');
+  });
 }
 
 export function renderRoute(context: UiRenderContext): void {

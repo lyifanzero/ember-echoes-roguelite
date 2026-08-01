@@ -12,6 +12,7 @@ export class ProfileState {
   public readonly unlockedEquipment: EquipmentId[];
   public readonly achievements: AchievementId[];
   public readonly difficultyCompletions: DifficultyId[];
+  public readonly ownedFurniture: FurnitureId[];
   public readonly achievementTracker: AchievementTracker;
   public readonly research: ResearchArchive;
   private readonly cargoInventory: Array<{ id: CargoId; quantity: number }>;
@@ -21,6 +22,7 @@ export class ProfileState {
     this.achievementTracker = new AchievementTracker(save?.achievements ?? []);
     this.research = new ResearchArchive(save?.research);
     this.cargoInventory = save?.cargoInventory?.map((item) => ({ ...item })) ?? [];
+    this.ownedFurniture = save?.ownedFurniture ? [...save.ownedFurniture] : [];
     this.unlockedPets = save?.unlockedPets ? [...save.unlockedPets] : ['cat-scout', 'dog-warden', 'rabbit-scavenger'];
     this.unlockedEquipment = save?.unlockedEquipment
       ? [...save.unlockedEquipment]
@@ -28,7 +30,10 @@ export class ProfileState {
     this.achievements = this.achievementTracker.snapshot().slice() as AchievementId[];
     this.difficultyCompletions = save?.difficultyCompletions ? [...save.difficultyCompletions] : [];
     this.cargoStored = Math.max(0, save?.cargoStored ?? 0);
-    for (const placement of save?.placedFurniture ?? []) this.home.place(placement.furnitureId, placement.slotId);
+    for (const placement of save?.placedFurniture ?? []) {
+      if (!this.ownedFurniture.includes(placement.furnitureId)) this.ownedFurniture.push(placement.furnitureId);
+      this.home.place(placement.furnitureId, placement.slotId);
+    }
   }
 
   public get placedFurniture(): readonly { slotId: HomeSlotId; furnitureId: FurnitureId }[] {
@@ -52,7 +57,14 @@ export class ProfileState {
   }
 
   public placeFurniture(furnitureId: FurnitureId, slotId: HomeSlotId): boolean {
+    if (!this.ownedFurniture.includes(furnitureId)) return false;
     return this.home.place(furnitureId, slotId);
+  }
+
+  public unlockFurniture(furnitureId: FurnitureId): boolean {
+    if (this.ownedFurniture.includes(furnitureId)) return false;
+    this.ownedFurniture.push(furnitureId);
+    return true;
   }
 
   public removeFurniture(slotId: HomeSlotId): boolean {
@@ -88,6 +100,7 @@ export class ProfileState {
     return {
       cargoStored: this.cargoStored,
       placedFurniture: this.home.snapshot(),
+      ownedFurniture: [...this.ownedFurniture],
       cargoInventory: this.storedCargo,
       unlockedPets: [...this.unlockedPets],
       unlockedEquipment: [...this.unlockedEquipment],
@@ -101,6 +114,7 @@ export class ProfileState {
     return {
       cargoStored: this.cargoStored,
       placedFurniture: this.home.snapshot().map((placement) => ({ ...placement })),
+      ownedFurniture: [...this.ownedFurniture],
       cargoInventory: this.storedCargo.map((item) => ({ ...item })),
       unlockedPets: [...this.unlockedPets],
       unlockedEquipment: [...this.unlockedEquipment],

@@ -1,4 +1,4 @@
-import type { AchievementId, BossPhase, CargoId, DifficultyId, DropId, DropKind, EnemyId, EnemyPhase, EquipmentId, EquipmentSource, GameModeId, PetId, RewardId, RouteId, SkillId, UpgradeId } from './ids';
+import type { AchievementId, BossPhase, CargoId, DifficultyId, DropId, DropKind, EnemyId, EnemyPhase, EquipmentId, EquipmentSource, FurnitureId, GameModeId, HomeSlotId, PetId, RewardId, RouteId, SkillId, UpgradeId } from './ids';
 import type { ProjectileFaction } from '../types';
 
 export interface Vec2Snapshot {
@@ -11,6 +11,8 @@ export interface PlayerSnapshot extends Vec2Snapshot {
   hp: number;
   maxHp: number;
   invulnerability: number;
+  petRuleMeter: number;
+  repairEnergy: number;
 }
 
 export interface EnemySnapshot extends Vec2Snapshot {
@@ -158,7 +160,8 @@ export type PendingRewardSnapshot =
 
 export interface ProfileSnapshot {
   cargoStored: number;
-  placedFurniture: readonly { slotId: string; furnitureId: string }[];
+  placedFurniture: readonly { slotId: HomeSlotId; furnitureId: FurnitureId }[];
+  ownedFurniture: readonly FurnitureId[];
   cargoInventory?: readonly { id: CargoId; quantity: number }[];
   unlockedPets?: readonly PetId[];
   unlockedEquipment?: readonly EquipmentId[];

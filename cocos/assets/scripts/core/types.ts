@@ -1,4 +1,4 @@
-import type { EnemyId, EnemyPhase, EquipmentId } from './contracts/ids';
+import type { DropId, DropKind, EnemyId, EnemyPhase, EquipmentId, PetId } from './contracts/ids';
 
 export interface Vec2Value {
   x: number;
@@ -15,6 +15,8 @@ export interface PlayerState extends Vec2Value {
   hp: number;
   maxHp: number;
   invulnerability: number;
+  petRuleMeter: number;
+  repairEnergy: number;
 }
 
 export interface EnemyState extends Vec2Value {
@@ -68,13 +70,22 @@ export interface TurretState extends Vec2Value {
   remainingLife: number;
 }
 
+export interface DropState extends Vec2Value {
+  id: DropId;
+  kind: DropKind;
+  amount: number;
+  remainingLife: number;
+}
+
 export type CombatEvent =
   | { type: 'shot'; x: number; y: number; weaponId: EquipmentId; sourceId: number; faction: ProjectileFaction }
   | { type: 'hit'; x: number; y: number; damage: number; enemyId: number; enemyKind: EnemyKind; weaponId: EquipmentId; sourceId: number }
   | { type: 'enemy-killed'; x: number; y: number; enemyId: number; enemyKind: EnemyKind; weaponId: EquipmentId; sourceId: number }
   | { type: 'elite-killed'; x: number; y: number; enemyId: number; enemyKind: EnemyKind; sourceId: number; chestId: string }
   | { type: 'boss-phase-changed'; x: number; y: number; enemyId: number; enemyKind: EnemyKind; phase: number }
-  | { type: 'player-hit'; damage: number };
+  | { type: 'player-hit'; damage: number }
+  | { type: 'drop-spawned'; dropId: DropId; dropKind: DropKind; x: number; y: number }
+  | { type: 'drop-collected'; dropId: DropId; dropKind: DropKind; amount: number };
 
 export interface CombatOptions {
   autoSpawn?: boolean;
@@ -95,4 +106,12 @@ export interface CombatOptions {
   enemyKinds?: EnemyKind[];
   eliteEverySeconds?: number;
   boss?: boolean;
+  equipmentProgression?: Partial<Record<EquipmentId, EquipmentProgression>>;
+  petId?: PetId;
+}
+
+export interface EquipmentProgression {
+  level: 1 | 2 | 3 | 4 | 5;
+  specialization: 'a' | 'b' | null;
+  overclocked: boolean;
 }

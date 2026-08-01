@@ -8,6 +8,7 @@ import { renderResult, renderRoute, renderSettlement } from './screens/FlowScree
 import { PALETTE, UiKit, type PresentationLayers, type UiRenderContext } from './UiKit';
 import { CombatRenderer } from '../view/CombatRenderer';
 import { AudioDirector } from '../audio/AudioDirector';
+import { findWeaponAudioCue } from '../audio/AudioCueMap';
 import type { GameCommand } from '../core/contracts/commands';
 import type { GameEvent } from '../core/contracts/events';
 import type { AppSnapshot, RunSnapshot } from '../core/contracts/snapshots';
@@ -33,6 +34,7 @@ export class UiRouter {
   public onLoad(): void {
     profiler.hideStats();
     view.setDesignResolutionSize(ARENA.width, ARENA.height, ResolutionPolicy.SHOW_ALL);
+    this.audioDirector.attach(this.node);
     this.inputAdapter.register();
   }
 
@@ -50,6 +52,7 @@ export class UiRouter {
     const movement = this.inputAdapter.readMovement();
     this.dispatch({ type: 'combat.move', x: movement.x, y: movement.y });
     this.dispatch({ type: 'combat.tick', deltaSeconds: deltaTime });
+    this.collectNearbyDrops();
     this.consumeGameEvents();
     this.combatRenderer.update(deltaTime);
     this.refreshSnapshot();
@@ -149,13 +152,23 @@ export class UiRouter {
     this.snapshot = this.coordinator.snapshot();
   }
 
+  private collectNearbyDrops(): void {
+    const combat = this.snapshot.combat;
+    if (!combat) return;
+    for (const drop of combat.drops) {
+      const dx = drop.x - combat.player.x;
+      const dy = drop.y - combat.player.y;
+      if (dx * dx + dy * dy <= 112 * 112) this.dispatch({ type: 'combat.collect', dropId: drop.id });
+    }
+  }
+
   private consumeGameEvents(): void {
     for (const event of this.coordinator.consumeEvents()) this.forwardEvent(event);
   }
 
   private forwardEvent(event: GameEvent): void {
     this.combatRenderer.handleEvent(event, this.snapshot);
-    if (event.type === 'weapon.fired') this.audioDirector.request('combat.weapon-shot');
+    if (event.type === 'weapon.fired') this.audioDirector.request(findWeaponAudioCue(event.weaponId));
     if (event.type === 'combat.hit') this.audioDirector.request('combat.enemy-hit');
     if (event.type === 'player.damaged') this.audioDirector.request('combat.player-hit');
     if (event.type === 'elite.killed') this.audioDirector.request('combat.loot');

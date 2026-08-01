@@ -62,7 +62,7 @@ export class WeaponSystem {
       EMBER_REPEATER.projectileRadius,
     );
     if (projectile) {
-      world.shootCooldown = EMBER_REPEATER.attackInterval / world.fireRateMultiplier;
+      world.shootCooldown = EMBER_REPEATER.attackInterval / (world.fireRateMultiplier * world.weaponFireRateMultiplier(EMBER_REPEATER.id));
     }
   }
 
@@ -86,13 +86,13 @@ export class WeaponSystem {
         TWIN_ARC.id,
         0,
         TWIN_ARC.projectileSpeed,
-        TWIN_ARC.damage * world.damageMultiplier,
+        TWIN_ARC.damage * world.damageMultiplier * world.weaponDamageMultiplier(TWIN_ARC.id),
         TWIN_ARC.projectileLife,
         TWIN_ARC.projectileRadius,
       );
       fired ||= shot !== null;
     }
-    if (fired) world.twinCooldown = TWIN_ARC.attackInterval / world.fireRateMultiplier;
+    if (fired) world.twinCooldown = TWIN_ARC.attackInterval / (world.fireRateMultiplier * world.weaponFireRateMultiplier(TWIN_ARC.id));
   }
 
   private static updatePulseCoil(world: CombatWorld, dt: number): void {
@@ -103,13 +103,13 @@ export class WeaponSystem {
     world.enemies.forEachActive((enemy) => {
       const range = PULSE_COIL.radius + enemy.radius;
       if (distanceSquared(enemy, world.player) <= range * range) {
-        world.damageEnemy(enemy, PULSE_COIL.damage * world.damageMultiplier, PULSE_COIL.id, 0);
+        world.damageEnemy(enemy, PULSE_COIL.damage * world.damageMultiplier * world.weaponDamageMultiplier(PULSE_COIL.id), PULSE_COIL.id, 0);
         hit = true;
       }
     });
     if (hit) {
       world.events.push({ type: 'shot', x: world.player.x, y: world.player.y, weaponId: PULSE_COIL.id, sourceId: 0, faction: 'player' });
-      world.pulseCooldown = PULSE_COIL.attackInterval / world.fireRateMultiplier;
+      world.pulseCooldown = PULSE_COIL.attackInterval / (world.fireRateMultiplier * world.weaponFireRateMultiplier(PULSE_COIL.id));
     }
   }
 
@@ -143,11 +143,14 @@ export class WeaponSystem {
         SENTRY_NODE.id,
         turret.id,
         SENTRY_NODE.projectileSpeed,
-        SENTRY_NODE.damage * world.damageMultiplier,
+        SENTRY_NODE.damage * world.damageMultiplier * world.weaponDamageMultiplier(SENTRY_NODE.id),
         0.9,
         4,
       );
-      if (shot) turret.cooldown = SENTRY_NODE.attackInterval / world.fireRateMultiplier;
+      if (shot) {
+        world.registerEquipmentTrigger(SENTRY_NODE.id);
+        turret.cooldown = SENTRY_NODE.attackInterval / (world.fireRateMultiplier * world.weaponFireRateMultiplier(SENTRY_NODE.id));
+      }
     }
   }
 
@@ -157,10 +160,10 @@ export class WeaponSystem {
     if (world.railgunCooldown > 0) return;
     const target = world.findNearestEnemy(RIFT_RAILGUN.range);
     if (!target) return;
-    const shot = world.fireProjectile(world.player, target, RIFT_RAILGUN.id, 0, RIFT_RAILGUN.projectileSpeed, RIFT_RAILGUN.damage * world.damageMultiplier, RIFT_RAILGUN.projectileLife, RIFT_RAILGUN.projectileRadius);
+    const shot = world.fireProjectile(world.player, target, RIFT_RAILGUN.id, 0, RIFT_RAILGUN.projectileSpeed, RIFT_RAILGUN.damage * world.damageMultiplier * world.weaponDamageMultiplier(RIFT_RAILGUN.id), RIFT_RAILGUN.projectileLife, RIFT_RAILGUN.projectileRadius);
     if (shot) {
       shot.pierceRemaining = RIFT_RAILGUN.pierce;
-      world.railgunCooldown = RIFT_RAILGUN.attackInterval / world.fireRateMultiplier;
+      world.railgunCooldown = RIFT_RAILGUN.attackInterval / (world.fireRateMultiplier * world.weaponFireRateMultiplier(RIFT_RAILGUN.id));
     }
   }
 
@@ -176,10 +179,10 @@ export class WeaponSystem {
       const offset = index - (SLAG_SHOTGUN.pelletCount - 1) / 2;
       const angle = base + offset * SLAG_SHOTGUN.spread;
       const shotTarget = { x: world.player.x + Math.cos(angle) * SLAG_SHOTGUN.range, y: world.player.y + Math.sin(angle) * SLAG_SHOTGUN.range };
-      const shot = world.fireProjectile(world.player, shotTarget, SLAG_SHOTGUN.id, 0, SLAG_SHOTGUN.projectileSpeed, SLAG_SHOTGUN.damage * world.damageMultiplier, SLAG_SHOTGUN.projectileLife, SLAG_SHOTGUN.projectileRadius);
+      const shot = world.fireProjectile(world.player, shotTarget, SLAG_SHOTGUN.id, 0, SLAG_SHOTGUN.projectileSpeed, SLAG_SHOTGUN.damage * world.damageMultiplier * world.weaponDamageMultiplier(SLAG_SHOTGUN.id), SLAG_SHOTGUN.projectileLife, SLAG_SHOTGUN.projectileRadius);
       fired ||= shot !== null;
     }
-    if (fired) world.shotgunCooldown = SLAG_SHOTGUN.attackInterval / world.fireRateMultiplier;
+    if (fired) world.shotgunCooldown = SLAG_SHOTGUN.attackInterval / (world.fireRateMultiplier * world.weaponFireRateMultiplier(SLAG_SHOTGUN.id));
   }
 
   private static updateSprayer(world: CombatWorld, dt: number): void {
@@ -196,13 +199,13 @@ export class WeaponSystem {
       const angle = Math.atan2(enemy.y - world.player.y, enemy.x - world.player.x);
       const delta = Math.atan2(Math.sin(angle - targetAngle), Math.cos(angle - targetAngle));
       if (Math.abs(delta) <= FORGE_SPRAYER.cone) {
-        world.damageEnemy(enemy, FORGE_SPRAYER.damage * world.damageMultiplier, FORGE_SPRAYER.id, 0);
+        world.damageEnemy(enemy, FORGE_SPRAYER.damage * world.damageMultiplier * world.weaponDamageMultiplier(FORGE_SPRAYER.id), FORGE_SPRAYER.id, 0);
         hit = true;
       }
     });
     if (hit) {
       world.events.push({ type: 'shot', x: world.player.x, y: world.player.y, weaponId: FORGE_SPRAYER.id, sourceId: 0, faction: 'player' });
-      world.sprayerCooldown = FORGE_SPRAYER.attackInterval / world.fireRateMultiplier;
+      world.sprayerCooldown = FORGE_SPRAYER.attackInterval / (world.fireRateMultiplier * world.weaponFireRateMultiplier(FORGE_SPRAYER.id));
     }
   }
 
@@ -213,7 +216,7 @@ export class WeaponSystem {
     let current = world.findNearestEnemy(ARC_COIL.range);
     if (!current) return;
     const hitIds = new Set<number>();
-    let damage = ARC_COIL.damage * world.damageMultiplier;
+    let damage = ARC_COIL.damage * world.damageMultiplier * world.weaponDamageMultiplier(ARC_COIL.id);
     let hit = false;
     for (let jump = 0; jump < ARC_COIL.jumps && current; jump++) {
       hitIds.add(current.id);
@@ -224,7 +227,7 @@ export class WeaponSystem {
     }
     if (hit) {
       world.events.push({ type: 'shot', x: world.player.x, y: world.player.y, weaponId: ARC_COIL.id, sourceId: 0, faction: 'player' });
-      world.arcCooldown = ARC_COIL.attackInterval / world.fireRateMultiplier;
+      world.arcCooldown = ARC_COIL.attackInterval / (world.fireRateMultiplier * world.weaponFireRateMultiplier(ARC_COIL.id));
     }
   }
 }

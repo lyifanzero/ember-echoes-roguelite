@@ -3,12 +3,14 @@ import { RunSession } from '../core/run/RunSession';
 import { RunState } from '../core/run/RunState';
 import { ProfileState } from '../core/profile/ProfileState';
 import { LocalSaveAdapter } from '../platform/LocalSaveAdapter';
+import { LootResolver } from '../core/run/LootResolver';
 import { ACHIEVEMENTS, EQUIPMENT, PETS, findEquipment } from '../content/content-registry';
 import type { RunScreen } from '../core/run/RunState';
 import type { GameCommand } from '../core/contracts/commands';
 import type { GameEvent } from '../core/contracts/events';
 import type { AppSnapshot } from '../core/contracts/snapshots';
 import type { InputState } from '../core/types';
+import type { DropId } from '../core/contracts/ids';
 
 export class GameCoordinator {
   private readonly session: RunSession;
@@ -17,6 +19,8 @@ export class GameCoordinator {
   private simulation: CombatSimulation | null = null;
   private movement: InputState = { x: 0, y: 0 };
   private settlementUpgradeApplied = false;
+  private combatSeed = 0;
+  private readonly announcedDrops = new Set<DropId>();
 
   public constructor(saveAdapter = new LocalSaveAdapter()) {
     this.saveAdapter = saveAdapter;
@@ -65,6 +69,7 @@ export class GameCoordinator {
     if (command.type === 'run.extract') {
       if (!this.session.canExtract()) return;
       this.session.commitCargoToProfile();
+      this.session.profileState.unlockFurniture('memorial-lamp');
       this.session.returnHome();
       this.simulation = null;
       this.recordSuccessfulRun(true);
@@ -81,6 +86,10 @@ export class GameCoordinator {
       this.tickCombat(command.deltaSeconds);
       return;
     }
+    if (command.type === 'combat.collect') {
+      this.collectDrop(command.dropId);
+      return;
+    }
     if (command.type === 'upgrade.choose') {
       if (!this.settlementUpgradeApplied && this.session.applyUpgrade(command.upgradeId)) {
         this.settlementUpgradeApplied = true;
@@ -94,7 +103,10 @@ export class GameCoordinator {
       return;
     }
     if (command.type === 'equipment.acquire') {
-      if (this.session.acquireEquipment(command.equipmentId)) this.events.push({ type: 'equipment.changed' });
+      const acquired = command.rewardId
+        ? this.session.chooseEquipmentReward(command.rewardId, command.equipmentId)
+        : this.session.acquireEquipment(command.equipmentId);
+      if (acquired) this.events.push({ type: 'equipment.changed' });
       return;
     }
     if (command.type === 'equipment.merge') {
@@ -140,6 +152,7 @@ export class GameCoordinator {
       this.session.continueFromSettlement();
       if (this.session.victory) {
         const committed = this.session.commitCargoToProfile();
+        if (committed > 0) this.session.profileState.unlockFurniture('memorial-lamp');
         if (committed > 0) this.events.push({ type: 'cargo.changed' });
         this.events.push({ type: 'run.ended', result: 'victory' });
         this.recordSuccessfulRun(false);
@@ -185,6 +198,8 @@ export class GameCoordinator {
 
   private beginCombat(): void {
     const seed = 0xa100000 + this.session.stage * 7919 + this.session.records.length * 97;
+    this.combatSeed = seed;
+    this.announcedDrops.clear();
     this.simulation = new CombatSimulation(this.session.getCombatOptions(seed));
     this.settlementUpgradeApplied = false;
     this.movement = { x: 0, y: 0 };
@@ -218,9 +233,43 @@ export class GameCoordinator {
         this.events.push({ type: 'weapon.fired', weaponId: event.weaponId, sourceId: event.sourceId, faction: event.faction, x: event.x, y: event.y });
       }
     }
+    this.announceNewDrops();
     const bossDefeated = this.session.stage >= 10 && this.simulation.enemyCount === 0;
     if (this.simulation.player.hp <= 0 || this.simulation.stats.elapsed >= this.simulation.combatDuration || bossDefeated) {
       this.finishCombat(this.simulation.player.hp > 0);
+    }
+  }
+
+  private collectDrop(dropId: DropId): void {
+    if (this.session.screen !== 'combat' || !this.simulation) return;
+    const drop = this.simulation.collectDrop(dropId);
+    if (!drop) return;
+    this.announcedDrops.delete(drop.id);
+    this.events.push({ type: 'drop.collected', dropId: drop.id, dropKind: drop.kind });
+    if (drop.kind === 'experience') {
+      const levels = this.session.gainExperience(drop.amount);
+      this.events.push({ type: 'experience.gained', amount: drop.amount, total: this.session.runState.experience });
+      for (const level of levels) {
+        const reward = this.session.runState.pendingRewards[this.session.runState.pendingRewards.length - 1];
+        if (reward) this.events.push({ type: 'reward.pending', rewardId: reward.id, kind: reward.kind });
+        this.events.push({ type: 'level.up', level });
+      }
+    } else if (drop.kind === 'healing') {
+      const healed = this.simulation.healPlayer(drop.amount);
+      if (healed > 0) this.events.push({ type: 'player.healed', amount: healed });
+    } else if (drop.kind === 'equipment-chest') {
+      const offer = LootResolver.resolveEquipment(this.combatSeed, this.session.stage, true);
+      this.session.queueEquipmentReward(offer);
+      this.events.push({ type: 'reward.pending', rewardId: offer.offerId, kind: 'equipment-chest' });
+    }
+  }
+
+  private announceNewDrops(): void {
+    if (!this.simulation) return;
+    for (const drop of this.simulation.snapshot().drops) {
+      if (this.announcedDrops.has(drop.id)) continue;
+      this.announcedDrops.add(drop.id);
+      this.events.push({ type: 'drop.spawned', dropId: drop.id, dropKind: drop.kind });
     }
   }
 

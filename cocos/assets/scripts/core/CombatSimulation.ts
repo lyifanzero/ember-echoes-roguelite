@@ -18,7 +18,8 @@ import type {
   TurretState,
   Vec2Value,
 } from './types';
-import type { EquipmentId } from './contracts/ids';
+import type { DropId, EquipmentId } from './contracts/ids';
+import type { DropState } from './types';
 
 export class CombatSimulation {
   private readonly world: CombatWorld;
@@ -44,6 +45,7 @@ export class CombatSimulation {
     CollisionSystem.applyProjectileHits(this.world);
     WeaponSystem.updateOrbitAngle(this.world, dt);
     CollisionSystem.applyOrbitBladeHits(this.world);
+    this.world.updateDrops(dt);
   }
 
   public spawnEnemy(kind: EnemyKind, x: number, y: number): EnemyState | null {
@@ -71,6 +73,14 @@ export class CombatSimulation {
 
   public consumeEvents(): CombatEvent[] {
     return this.world.events.splice(0, this.world.events.length);
+  }
+
+  public collectDrop(dropId: DropId): DropState | null {
+    return this.world.collectDrop(dropId);
+  }
+
+  public healPlayer(amount: number): number {
+    return this.world.healPlayer(amount);
   }
 
   public sampleRepeaterDamage(): number {

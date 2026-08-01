@@ -12,6 +12,7 @@ import { ProfileState } from '../profile/ProfileState';
 import { RunState, type GameMode, type RunScreen, type StageRecord } from './RunState';
 import { EquipmentLoadout } from './EquipmentLoadout';
 import { RouteGenerator } from './RouteGenerator';
+import type { EquipmentOffer, LootOffer } from './LootResolver';
 import type { CargoId, DifficultyId, EquipmentId, PetId, RewardId, RouteId, SkillId, UpgradeId } from '../contracts/ids';
 import type { BuildSnapshot, BuildStatSourceSnapshot } from '../contracts/snapshots';
 import type { CombatOptions, CombatStats } from '../types';
@@ -221,12 +222,22 @@ export class RunSession {
       equipment: this.runState.equipmentLoadout.ids.length > 0
         ? this.runState.equipmentLoadout.ids
         : [...this.runState.selectedEquipment],
+      equipmentProgression: Object.fromEntries(
+        this.runState.equipmentLoadout.instances
+          .filter((instance): instance is NonNullable<typeof instance> => instance !== null)
+          .map((instance) => [instance.equipmentId, {
+            level: instance.level,
+            specialization: instance.specialization,
+            overclocked: instance.overclocked,
+          }]),
+      ),
       enemyHealthMultiplier: route.enemyHealthMultiplier * stageScale * difficulty.enemyHealthMultiplier,
       enemySpeedMultiplier: route.enemySpeedMultiplier * (1 + (this.runState.stage - 1) * 0.05) * difficulty.enemySpeedMultiplier,
       spawnRateMultiplier: route.spawnRateMultiplier * (1 + (this.runState.stage - 1) * 0.09) * difficulty.spawnRateMultiplier,
       enemyKinds: [...stage.enemyKinds],
       eliteEverySeconds: stage.eliteChance > 0 ? stage.durationSeconds * (1 - stage.eliteChance) : Number.POSITIVE_INFINITY,
       boss: stage.boss,
+      petId: this.runState.selectedPet,
     };
   }
 
@@ -285,8 +296,47 @@ export class RunSession {
   public chooseSkill(skillId: SkillId): boolean {
     if (this.runState.screen !== 'settlement' || this.runState.skillPoints <= 0) return false;
     if (!UPGRADES.some((upgrade) => upgrade.id === skillId)) return false;
+    const rewardIndex = this.runState.pendingRewards.findIndex((reward) => reward.kind === 'experience-level-up' && reward.choices.includes(skillId));
     this.runState.skillPoints -= 1;
     this.runState.upgrades.push(skillId);
+    if (rewardIndex >= 0) this.runState.pendingRewards.splice(rewardIndex, 1);
+    return true;
+  }
+
+  public gainExperience(amount: number): number[] {
+    const levels: number[] = [];
+    if (amount <= 0) return levels;
+    this.runState.experience += amount;
+    while (this.runState.experience >= this.runState.experienceToNextLevel()) {
+      this.runState.experience -= this.runState.experienceToNextLevel();
+      this.runState.level += 1;
+      this.runState.skillPoints += 1;
+      levels.push(this.runState.level);
+      this.runState.pendingRewards.push({
+        id: `skill-level-${this.runState.level}` as import('../contracts/ids').RewardId,
+        kind: 'experience-level-up',
+        choices: [...UPGRADES.map((upgrade) => upgrade.id)],
+      });
+    }
+    return levels;
+  }
+
+  public queueEquipmentReward(offer: EquipmentOffer): void {
+    this.runState.pendingRewards.push({ id: offer.offerId, kind: 'equipment-chest', choices: [...offer.choices], elite: offer.elite });
+  }
+
+  public queueCargoReward(offer: LootOffer, elite: boolean): void {
+    this.runState.pendingRewards.push({ id: offer.offerId, kind: 'sealed-cargo', choices: [...offer.choices], elite });
+  }
+
+  public chooseEquipmentReward(rewardId: import('../contracts/ids').RewardId, equipmentId: EquipmentId): boolean {
+    const rewardIndex = this.runState.pendingRewards.findIndex((reward) => reward.id === rewardId && reward.kind === 'equipment-chest');
+    if (rewardIndex < 0) return false;
+    const reward = this.runState.pendingRewards[rewardIndex];
+    if (reward.kind !== 'equipment-chest' || !reward.choices.includes(equipmentId)) return false;
+    const acquired = this.runState.equipmentLoadout.acquire(equipmentId, 'reward');
+    if (acquired !== 'added' && acquired !== 'merged') return false;
+    this.runState.pendingRewards.splice(rewardIndex, 1);
     return true;
   }
 

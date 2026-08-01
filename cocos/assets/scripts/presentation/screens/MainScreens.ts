@@ -88,7 +88,7 @@ export function renderHome(context: UiRenderContext): void {
 
 export function renderPetSelect(context: UiRenderContext): void {
   context.addSectionTitle('STEP 01 · OPERATOR', '选择宠物开拓员', '每个宠物都有固定优势、限制与规则入口；外观装扮不提供永久属性。');
-  PETS.forEach((pet, index) => {
+  PETS.slice(0, 3).forEach((pet, index) => {
     const column = index % 4;
     const row = Math.floor(index / 4);
     const x = -330 + column * 220;
@@ -114,7 +114,7 @@ export function renderLoadout(context: UiRenderContext): void {
   const build = context.snapshot.build;
   const pet = findPet(build.selectedPet);
   context.addSectionTitle('STEP 02 · EXTERNAL LOADOUT', `${pet.name} · 选择初始装备`, '首局选择 2 件；攻击、防御与部署装置共同占用六格外置装备预算。');
-  EQUIPMENT.forEach((item, index) => {
+  EQUIPMENT.slice(0, 6).forEach((item, index) => {
     const column = index % 3;
     const row = Math.floor(index / 3);
     const x = -300 + column * 300;

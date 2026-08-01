@@ -5,6 +5,7 @@ import type { CombatWorld } from '../CombatWorld';
 
 export class MovementSystem {
   public static update(world: CombatWorld, dt: number, input: InputState): void {
+    world.updatePetMovement(input, dt);
     const direction = normalized(input);
     world.player.x = clamp(
       world.player.x + direction.x * world.moveSpeed * dt,
@@ -18,4 +19,3 @@ export class MovementSystem {
     );
   }
 }
-

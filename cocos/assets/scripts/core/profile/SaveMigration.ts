@@ -20,6 +20,7 @@ export function migrateSave(input: unknown): SaveEnvelope {
     profile: {
       cargoStored: typeof profile.cargoStored === 'number' && Number.isFinite(profile.cargoStored) ? Math.max(0, profile.cargoStored) : 0,
       placedFurniture: Array.isArray(profile.placedFurniture) ? profile.placedFurniture as SaveEnvelope['profile']['placedFurniture'] : [],
+      ownedFurniture: Array.isArray(profile.ownedFurniture) ? profile.ownedFurniture as SaveEnvelope['profile']['ownedFurniture'] : undefined,
       cargoInventory: Array.isArray(profile.cargoInventory) ? profile.cargoInventory as SaveEnvelope['profile']['cargoInventory'] : [],
       unlockedPets: Array.isArray(profile.unlockedPets) ? profile.unlockedPets as SaveEnvelope['profile']['unlockedPets'] : undefined,
       unlockedEquipment: Array.isArray(profile.unlockedEquipment) ? profile.unlockedEquipment as SaveEnvelope['profile']['unlockedEquipment'] : undefined,

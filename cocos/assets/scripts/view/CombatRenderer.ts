@@ -1,7 +1,7 @@
 import { Color, Graphics } from 'cc';
 import { ARENA, STAR_RING_BLADE, findPet, findRoute } from '../content/content-registry';
 import type { GameEvent } from '../core/contracts/events';
-import type { AppSnapshot, EnemySnapshot, ProjectileSnapshot, TurretSnapshot, Vec2Snapshot } from '../core/contracts/snapshots';
+import type { AppSnapshot, DropSnapshot, EnemySnapshot, ProjectileSnapshot, TurretSnapshot, Vec2Snapshot } from '../core/contracts/snapshots';
 import type { PetId } from '../core/contracts/ids';
 import type { JoystickVisualState } from '../input/InputAdapter';
 import { PALETTE, UiKit } from '../presentation/UiKit';
@@ -42,6 +42,7 @@ export class CombatRenderer {
     if (!combat) return;
     graphics.clear();
     this.drawArena(graphics, snapshot);
+    combat.drops.forEach((drop) => this.drawDrop(graphics, drop));
     combat.turrets.forEach((turret) => this.drawTurret(graphics, turret));
     combat.enemies.forEach((enemy) => this.drawEnemy(graphics, enemy));
     combat.projectiles.forEach((projectile) => this.drawProjectile(graphics, projectile));
@@ -99,14 +100,17 @@ export class CombatRenderer {
   private drawEquippedItems(graphics: Graphics, snapshot: AppSnapshot): void {
     const player = snapshot.combat?.player;
     if (!player) return;
-    if (snapshot.build.selectedEquipment.includes('ember-repeater')) {
+    const equipped = snapshot.build.equipmentSlots
+      .filter((slot): slot is NonNullable<typeof slot> => slot !== null)
+      .map((slot) => slot.equipmentId);
+    if (equipped.includes('ember-repeater')) {
       graphics.strokeColor = PALETTE.cyanSoft;
       graphics.lineWidth = 6;
       graphics.moveTo(player.x + 13, player.y - 4);
       graphics.lineTo(player.x + 31, player.y - 4);
       graphics.stroke();
     }
-    if (snapshot.build.selectedEquipment.includes('twin-arc')) {
+    if (equipped.includes('twin-arc')) {
       graphics.strokeColor = new Color(96, 165, 250, 255);
       graphics.lineWidth = 5;
       graphics.moveTo(player.x - 13, player.y + 2);
@@ -115,33 +119,33 @@ export class CombatRenderer {
       graphics.lineTo(player.x + 30, player.y + 2);
       graphics.stroke();
     }
-    if (snapshot.build.selectedEquipment.includes('crystal-shield')) {
+    if (equipped.includes('crystal-shield')) {
       graphics.strokeColor = new Color(110, 231, 183, 200);
       graphics.lineWidth = 4;
       graphics.arc(player.x, player.y, 35, -0.9, 0.9, true);
       graphics.stroke();
     }
-    if (snapshot.build.selectedEquipment.includes('pulse-coil')) {
+    if (equipped.includes('pulse-coil')) {
       graphics.strokeColor = new Color(196, 181, 253, 150);
       graphics.lineWidth = 2;
       graphics.circle(player.x, player.y, 29);
       graphics.stroke();
     }
-    if (snapshot.build.selectedEquipment.includes('rift-railgun')) {
+    if (equipped.includes('rift-railgun')) {
       graphics.strokeColor = new Color(244, 114, 182, 230);
       graphics.lineWidth = 5;
       graphics.moveTo(player.x + 11, player.y + 10);
       graphics.lineTo(player.x + 34, player.y + 10);
       graphics.stroke();
     }
-    if (snapshot.build.selectedEquipment.includes('slag-shotgun')) {
+    if (equipped.includes('slag-shotgun')) {
       graphics.strokeColor = new Color(251, 146, 60, 230);
       graphics.lineWidth = 4;
       graphics.moveTo(player.x - 12, player.y - 9);
       graphics.lineTo(player.x - 30, player.y - 17);
       graphics.stroke();
     }
-    if (snapshot.build.selectedEquipment.includes('arc-coil')) {
+    if (equipped.includes('arc-coil')) {
       graphics.strokeColor = new Color(129, 140, 248, 210);
       graphics.lineWidth = 2;
       graphics.circle(player.x, player.y, 42);
@@ -218,6 +222,17 @@ export class CombatRenderer {
     graphics.fillColor = enemyShot ? new Color(255, 205, 205, 255) : new Color(235, 255, 255, 255);
     graphics.circle(projectile.x, projectile.y, projectile.radius);
     graphics.fill();
+  }
+
+  private drawDrop(graphics: Graphics, drop: Readonly<DropSnapshot>): void {
+    const color = drop.kind === 'experience' ? PALETTE.cyan : drop.kind === 'healing' ? PALETTE.green : PALETTE.emberBright;
+    graphics.fillColor = new Color(color.r, color.g, color.b, 220);
+    graphics.circle(drop.x, drop.y, drop.kind === 'equipment-chest' ? 11 : 7);
+    graphics.fill();
+    graphics.strokeColor = color;
+    graphics.lineWidth = 2;
+    graphics.circle(drop.x, drop.y, drop.kind === 'equipment-chest' ? 16 : 11);
+    graphics.stroke();
   }
 
   private drawOrbitBlades(graphics: Graphics, blades: readonly Vec2Snapshot[]): void {

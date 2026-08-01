@@ -1,4 +1,4 @@
-import type { CargoId, DifficultyId, EquipmentId, FurnitureId, GameModeId, HomeSlotId, PetId, RewardId, RouteId, SkillId, UpgradeId } from './ids';
+import type { CargoId, DifficultyId, DropId, EquipmentId, FurnitureId, GameModeId, HomeSlotId, PetId, RewardId, RouteId, SkillId, UpgradeId } from './ids';
 
 export type GameCommand =
   | { type: 'screen.open'; screen: 'title' | 'home' | 'pet-select' }
@@ -12,9 +12,10 @@ export type GameCommand =
   | { type: 'run.extract' }
   | { type: 'combat.move'; x: number; y: number }
   | { type: 'combat.tick'; deltaSeconds: number }
+  | { type: 'combat.collect'; dropId: DropId }
   | { type: 'upgrade.choose'; upgradeId: UpgradeId }
   | { type: 'skill.choose'; skillId: SkillId }
-  | { type: 'equipment.acquire'; equipmentId: EquipmentId }
+  | { type: 'equipment.acquire'; equipmentId: EquipmentId; rewardId?: RewardId }
   | { type: 'equipment.merge'; instanceId: number }
   | { type: 'equipment.replace'; slotIndex: number; equipmentId: EquipmentId }
   | { type: 'equipment.abandon'; instanceId: number }

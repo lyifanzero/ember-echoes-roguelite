@@ -3,6 +3,7 @@ import type { AchievementId, CargoId, DifficultyId, EquipmentId, FurnitureId, Ho
 export interface ProfileSave {
   cargoStored: number;
   placedFurniture: { slotId: HomeSlotId; furnitureId: FurnitureId }[];
+  ownedFurniture?: FurnitureId[];
   cargoInventory?: { id: CargoId; quantity: number }[];
   unlockedPets?: PetId[];
   unlockedEquipment?: EquipmentId[];

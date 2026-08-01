@@ -6,6 +6,7 @@ import { RouteGenerator } from '../assets/scripts/core/run/RouteGenerator';
 import { parseSave } from '../assets/scripts/core/profile/SaveMigration';
 import { PETS, EQUIPMENT, LOOT, FURNITURE, STAGES } from '../assets/scripts/content/content-registry';
 import { AchievementTracker } from '../assets/scripts/core/profile/AchievementTracker';
+import { ProfileState } from '../assets/scripts/core/profile/ProfileState';
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
@@ -82,6 +83,50 @@ function assert(condition: unknown, message: string): asserts condition {
 }
 
 {
+  const base = new CombatSimulation({ autoSpawn: false, seed: 91, equipment: ['ember-repeater'] });
+  const progressed = new CombatSimulation({
+    autoSpawn: false,
+    seed: 91,
+    equipment: ['ember-repeater'],
+    equipmentProgression: { 'ember-repeater': { level: 5, specialization: 'a', overclocked: true } },
+  });
+  assert(progressed.sampleRepeaterDamage() > base.sampleRepeaterDamage(), 'weapon progression must change combat output after level one');
+  base.spawnEnemy('juggernaut', 180, 0);
+  progressed.spawnEnemy('juggernaut', 180, 0);
+  base.update(1, { x: 0, y: 0 });
+  progressed.update(1, { x: 0, y: 0 });
+}
+
+{
+  const simulation = new CombatSimulation({ autoSpawn: false, seed: 101, maxHp: 100, equipment: ['ember-repeater'] });
+  const enemy = simulation.spawnEnemy('elite', 0, 0);
+  assert(enemy, 'elite should be available for drop collection');
+  assert(simulation.damageEnemy(enemy.id, 9999), 'lethal elite damage should create one reward drop');
+  const drops = simulation.snapshot().drops;
+  assert(drops.length === 1 && drops[0].kind === 'equipment-chest', 'elite death should create one equipment chest drop');
+  assert(simulation.collectDrop(drops[0].id)?.kind === 'equipment-chest', 'nearby reward drops should be collectable through the simulation facade');
+}
+
+{
+  const rabbit = new CombatSimulation({ autoSpawn: false, petId: 'rabbit-scavenger' });
+  rabbit.update(1, { x: 1, y: 0 });
+  assert(rabbit.snapshot().player.petRuleMeter > 0, 'rabbit movement should accumulate a visible rhythm meter');
+  rabbit.damageEnemy(999, 1);
+  rabbit.player.hp = 50;
+  rabbit.update(0.01, { x: 0, y: 0 });
+  rabbit.player.hp = 50;
+  rabbit.consumeEvents();
+  const rabbitEnemy = rabbit.spawnEnemy('scavenger', 0, 0);
+  if (rabbitEnemy) rabbit.damageEnemy(rabbitEnemy.id, 1, 'ember-repeater', 0);
+  assert(rabbit.snapshot().player.petRuleMeter >= 0, 'rabbit rule state should remain bounded after combat');
+
+  const dog = new CombatSimulation({ autoSpawn: false, petId: 'dog-warden', equipment: ['sentry-node'] });
+  dog.spawnEnemy('scavenger', 100, 0);
+  dog.update(13, { x: 0, y: 0 });
+  assert(dog.snapshot().player.repairEnergy >= 0 && dog.snapshot().player.repairEnergy <= 100, 'dog repair energy should be bounded and visible');
+}
+
+{
   const loadout = new EquipmentLoadout();
   assert(loadout.acquire('ember-repeater') === 'added', 'first attack should occupy a slot');
   assert(loadout.acquire('ember-repeater') === 'added', 'attack duplicates may occupy separate slots');
@@ -121,6 +166,15 @@ function assert(condition: unknown, message: string): asserts condition {
   assert(migrated.version === 2, 'old save should migrate to the current version');
   assert(!Object.prototype.hasOwnProperty.call(migrated, 'activeRun'), 'permanent saves must exclude active runs');
   assert(parseSave('{broken').profile.cargoStored === 0, 'corrupt saves should fall back safely');
+}
+
+{
+  const profile = new ProfileState();
+  assert(!profile.placeFurniture('memorial-lamp', 'habitat-slot-1'), 'unowned furniture must not be placeable from cargo count alone');
+  assert(profile.unlockFurniture('memorial-lamp'), 'successful extraction should be able to unlock the first furniture');
+  assert(profile.placeFurniture('memorial-lamp', 'habitat-slot-1'), 'owned furniture should be placeable');
+  const restored = new ProfileState(profile.toSave());
+  assert(restored.snapshot().ownedFurniture.includes('memorial-lamp'), 'owned furniture should survive save and reload');
 }
 
 {
