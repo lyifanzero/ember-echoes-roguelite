@@ -218,6 +218,7 @@ export class CombatWorld {
     if (enemy.kind === 'elite') {
       this.events.push({ type: 'elite-killed', x: enemy.x, y: enemy.y, enemyId: enemy.id, enemyKind: enemy.kind, sourceId, chestId: `elite-chest-${enemy.id}` });
       this.spawnDrop('equipment-chest', enemy.x, enemy.y, 0);
+      this.spawnDrop('sealed-cargo', enemy.x + 18, enemy.y + 18, 0);
     } else {
       const experience = enemy.kind === 'juggernaut' ? 8 : enemy.kind === 'ranger' || enemy.kind === 'support' ? 6 : 5;
       this.spawnDrop('experience', enemy.x, enemy.y, experience);

@@ -103,9 +103,7 @@ export class GameCoordinator {
       return;
     }
     if (command.type === 'equipment.acquire') {
-      const acquired = command.rewardId
-        ? this.session.chooseEquipmentReward(command.rewardId, command.equipmentId)
-        : this.session.acquireEquipment(command.equipmentId);
+      const acquired = this.session.chooseEquipmentReward(command.rewardId, command.equipmentId);
       if (acquired) this.events.push({ type: 'equipment.changed' });
       return;
     }
@@ -261,6 +259,10 @@ export class GameCoordinator {
       const offer = LootResolver.resolveEquipment(this.combatSeed, this.session.stage, true);
       this.session.queueEquipmentReward(offer);
       this.events.push({ type: 'reward.pending', rewardId: offer.offerId, kind: 'equipment-chest' });
+    } else if (drop.kind === 'sealed-cargo') {
+      const offer = LootResolver.resolveSealedCargo(this.combatSeed, this.session.stage, this.session.buildSnapshot().stats.luck, true);
+      this.session.queueCargoReward(offer, true);
+      this.events.push({ type: 'reward.pending', rewardId: offer.offerId, kind: 'sealed-cargo' });
     }
   }
 

@@ -103,8 +103,9 @@ function assert(condition: unknown, message: string): asserts condition {
   assert(enemy, 'elite should be available for drop collection');
   assert(simulation.damageEnemy(enemy.id, 9999), 'lethal elite damage should create one reward drop');
   const drops = simulation.snapshot().drops;
-  assert(drops.length === 1 && drops[0].kind === 'equipment-chest', 'elite death should create one equipment chest drop');
-  assert(simulation.collectDrop(drops[0].id)?.kind === 'equipment-chest', 'nearby reward drops should be collectable through the simulation facade');
+  assert(drops.length === 2 && drops.some((drop) => drop.kind === 'equipment-chest') && drops.some((drop) => drop.kind === 'sealed-cargo'), 'elite death should create separate equipment and sealed cargo drops');
+  const equipmentDrop = drops.find((drop) => drop.kind === 'equipment-chest');
+  assert(equipmentDrop && simulation.collectDrop(equipmentDrop.id)?.kind === 'equipment-chest', 'nearby equipment drops should be collectable through the simulation facade');
 }
 
 {

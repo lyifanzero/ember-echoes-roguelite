@@ -385,6 +385,7 @@ export class RunSession {
   }
 
   public chooseCargo(rewardId: RewardId, cargoId: CargoId, replaceIndex?: number): boolean {
+    if (this.runState.screen !== 'combat' && this.runState.screen !== 'settlement') return false;
     const rewardIndex = this.runState.pendingRewards.findIndex((reward) => reward.id === rewardId && reward.kind === 'sealed-cargo');
     if (rewardIndex < 0) return false;
     const reward = this.runState.pendingRewards[rewardIndex];

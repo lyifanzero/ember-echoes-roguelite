@@ -15,7 +15,7 @@ export type GameCommand =
   | { type: 'combat.collect'; dropId: DropId }
   | { type: 'upgrade.choose'; upgradeId: UpgradeId }
   | { type: 'skill.choose'; skillId: SkillId }
-  | { type: 'equipment.acquire'; equipmentId: EquipmentId; rewardId?: RewardId }
+  | { type: 'equipment.acquire'; equipmentId: EquipmentId; rewardId: RewardId }
   | { type: 'equipment.merge'; instanceId: number }
   | { type: 'equipment.replace'; slotIndex: number; equipmentId: EquipmentId }
   | { type: 'equipment.abandon'; instanceId: number }

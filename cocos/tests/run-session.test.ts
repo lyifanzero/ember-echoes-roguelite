@@ -1,4 +1,5 @@
 import { RunSession } from '../assets/scripts/core/RunSession';
+import { LootResolver } from '../assets/scripts/core/run/LootResolver';
 import type { CombatStats } from '../assets/scripts/core/types';
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -64,6 +65,19 @@ function makeStats(kills: number): CombatStats {
   assert(run.chooseSkill('volatile-core'), 'skill selection should consume the pending level-up reward');
   run.continueFromSettlement();
   assert(String(run.screen) === 'route', 'settlement should continue after the pending skill is resolved');
+}
+
+{
+  const run = new RunSession();
+  run.selectPet('cat-scout');
+  run.toggleEquipment('ember-repeater');
+  run.toggleEquipment('star-ring-blade');
+  run.startRun();
+  const offer = LootResolver.resolveSealedCargo(77, 1, 0, true);
+  run.queueCargoReward(offer, true);
+  assert(run.pendingRewards.length === 1, 'sealed cargo should remain pending until the player chooses it');
+  assert(run.chooseCargo(offer.offerId, offer.choices[0]), 'chosen sealed cargo should enter the run cargo hold');
+  assert(run.cargoCount === 1 && run.runState.snapshot().pendingRewards.length === 0, 'resolved cargo should update the transient run state only');
 }
 
 {
