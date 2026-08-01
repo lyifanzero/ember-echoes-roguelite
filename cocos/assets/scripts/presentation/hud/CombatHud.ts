@@ -35,7 +35,13 @@ export class CombatHud {
     const equipment = snapshot.build.equipmentSlots
       .filter((slot): slot is NonNullable<typeof slot> => slot !== null)
       .map((slot) => `${findEquipment(slot.equipmentId).name} LV.${slot.level}`);
-    this.hudWeapons.string = `外置装备  ${equipment.join('  ·  ')}    维修 ${Math.floor(combat.player.repairEnergy)}%`;
+    const pet = findPet(snapshot.build.selectedPet);
+    const petRule = pet.id === 'cat-scout'
+      ? `锁定 ${Math.floor(combat.player.petRuleMeter)}%`
+      : pet.id === 'dog-warden'
+        ? `维修 ${Math.floor(combat.player.repairEnergy)}%`
+        : `节拍 ${Math.floor(combat.player.petRuleMeter)}%`;
+    this.hudWeapons.string = `外置装备  ${equipment.join('  ·  ')}    ${petRule}`;
     this.hudHint.string = `区域异变：${route.name} · ${route.reward}    |    WASD / 全屏拖动移动`;
   }
 }
