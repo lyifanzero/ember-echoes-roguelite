@@ -29,16 +29,20 @@ export function renderSettlement(context: UiRenderContext): void {
   context.addText(record?.cargo ?? '密封物资箱 ×1', -414, -144, 14, 240, 24, PALETTE.ink, 'left');
   context.addText(`货舱合计 ${run.cargoCount}`, -414, -174, 12, 230, 22, PALETTE.muted, 'left');
   context.addText(`属性来源 ${build.stats.sources.length} 项 · 等级 ${run.level} · 技能点 ${run.skillPoints}`, 160, 132, 11, 540, 20, PALETTE.cyanSoft, 'center');
+  const hasPendingReward = run.pendingRewards.length > 0;
+  const upgradeCardHeight = hasPendingReward ? 62 : 82;
+  const upgradeStartY = hasPendingReward ? 25 : 78;
+  const upgradeStep = hasPendingReward ? 73 : 98;
   renderPendingReward(context);
   UPGRADES.forEach((upgrade, index) => {
-    const y = 78 - index * 98;
+    const y = upgradeStartY - index * upgradeStep;
     const chosen = context.upgradeAppliedThisSettlement && build.upgrades[build.upgrades.length - 1] === upgrade.id;
-    context.drawPanel(160, y, 540, 82, chosen ? PALETTE.ember : PALETTE.lineCool, chosen ? new Color(52, 33, 24, 250) : PALETTE.panelCool);
+    context.drawPanel(160, y, 540, upgradeCardHeight, chosen ? PALETTE.ember : PALETTE.lineCool, chosen ? new Color(52, 33, 24, 250) : PALETTE.panelCool);
     context.addText(upgrade.name, -86, y + 20, 17, 190, 24, PALETTE.ink, 'left');
     context.addText(upgrade.benefit, 105, y + 20, 12, 160, 22, PALETTE.green, 'left');
     context.addText(upgrade.cost, 280, y + 20, 12, 150, 22, PALETTE.danger, 'left');
     context.addText(upgrade.description, -86, y - 18, 11, 460, 22, PALETTE.muted, 'left');
-    context.addClickRegion(160, y, 540, 82, context.snapshot.run.pendingRewards.length === 0 && !context.upgradeAppliedThisSettlement, () => chooseUpgrade(context, upgrade.id));
+    context.addClickRegion(160, y, 540, upgradeCardHeight, context.snapshot.run.pendingRewards.length === 0 && !context.upgradeAppliedThisSettlement, () => chooseUpgrade(context, upgrade.id));
   });
   const extractionStage = run.stage === 3 || run.stage === 6 || run.stage === 10;
   const finalStage = run.stage === 10;
