@@ -1,12 +1,33 @@
-# 余火回响
+# 玩法重构 · 原《余火回响》
 
-> 当前产品与开发文档的唯一入口是 [`docs/README.md`](./docs/README.md)。`cocos/` 是正式客户端；根目录 HTML/JavaScript 游戏和旧方向文档仅保留为机制、数值与历史讨论沙盒。
+**先玩 [《再救一只！》](./playlab/再救一只.html)**。这是四个各 36 秒的对照小样。新作名称待定，`ember-echoes` 沿用旧项目的仓库名。
 
-一款以宠物星际开拓、自动武器构筑、轻量搜打撤和可跳过轻家园为核心的俯视角 Roguelite。
+## 从哪里继续
 
-## 原型与当前客户端
+| 目的 | 入口 | 源码与依赖 |
+|---|---|---|
+| 找到想反复玩的动作 | [四种玩法小样](./playlab/再救一只.html) | [playlab/](./playlab/) 打包时读取 `nova/art/` 和 `nova/src/paint.js` |
+| 对照三站救援和生活舱 | [星火救援](./nova/余火回响·星火救援.html) · [试玩说明](./nova/试玩说明.md) | [nova/src/](./nova/src/) 与 [nova/art/](./nova/art/) |
+| 回看十站远征和装备箱 | [尾迹号远征](./farfire/余火回响.html) · [设计说明](./farfire/重新出发.md) | [farfire/](./farfire/) |
+| 查原客户端的策划、实现与测试 | [产品文档](./docs/README.md) · [工程说明](./cocos/README.md) | Cocos Creator 3.8.8 打开 [cocos/](./cocos/) |
+| 回看最初的战斗和数值 | [网页原型](./index.html) · [互动蓝图](./blueprint.html) | 仓库顶层的 `game.js`、`balance.js`、`styles.css` 与 `blueprint.*` |
 
-仓库同时保留两个产品形态：旧 HTML/JavaScript 原型是可直接打开的机制与数值沙盒；`cocos/` 是正在完成 A1 垂直切片的 Cocos Creator 客户端。两者的内容表、流程和完成度不能互相替代。当前 Cocos 已接入多项 A1 核心规则与流程，但尚未完成 Creator、设备、性能和外部试玩验收，不能称为 A1 或 A2 完成版。
+## 这一轮要验证什么
+
+玩家能否说清自己刚才做了什么，为什么那一刻特别痛快，以及下一局想换哪种做法？先比较两个都靠走位、但让伙伴以不同方式回应的原型。
+
+| 小样 | 玩家的决定 | 观察重点 |
+|---|---|---|
+| 跟紧我！ | 绕路把追兵引上脚印，再让伙伴沿原路扫回来 | 会不会主动多绕一个弯，争取更长的连破 |
+| 全员归队！ | 按住空格定住伙伴，移动到敌群另一侧，松开召回 | 会不会特意换位置，让几条归队路线同时穿过目标 |
+| 接住，队长！ | 决定何时召回，再赶到落点接球 | 会不会为下一次爆发主动延长连传 |
+| 再弹一次就回家 | 选择让伙伴上船，或再弹一次去撞开笼子 | 会不会为了多救一只承担漏接风险 |
+
+在本仓库目录运行 `node playlab/build.cjs` 可重建小样。另两版分别运行 `node nova/build.cjs` 和 `node farfire/build.cjs`。三版生成的 HTML 都能直接打开。旧网页的 `npm run build` 会重建整个 `dist/`，包括清除其中的 Cocos 预览。
+
+## 原《余火回响》的开发记录
+
+早期设计以宠物星际开拓、自动武器构筑、轻量搜打撤和可跳过的家园为核心。下文记录早期网页原型和 Cocos A1 的进度。A1 仍待 Creator、设备、性能和外部试玩验收。旧客户端的产品规格见 [docs/README.md](./docs/README.md)。
 
 ## 在线游玩（旧 HTML 原型）
 
@@ -85,16 +106,23 @@ python -m http.server 4173
 - Web Audio 程序化战斗音效与随关卡/首领强度变化的低频工业配乐，无外部音频版权依赖
 - 硬边铸铁面板、冲压标签和克制光效组成的“余火工业”UI，减少玻璃拟态与泛用霓虹感
 
-## Cocos Creator 重构
+## 原 Cocos Creator 客户端
 
-新的 Cocos Creator 3.8.8 客户端位于 `cocos/`。它目前用于验证 A1 的架构和玩法闭环；旧 HTML/JavaScript 版本继续作为机制与数值沙盒，不代表 Cocos 的当前功能清单。
+`cocos/` 中的 Cocos Creator 3.8.8 工程用于验证 A1 的架构和玩法闭环。上面的网页原型单独维护。
 
 - A0 已验证自动锁敌、对象池、两类敌人、键鼠与全屏触控
 - 当前可玩主链已冻结为标准远征：三场战斗、第二关后可撤离、第三关 Boss；局内已接入经验成长、奖励箱、六格装备、三名宠物规则与路线选择。家园已升级为双布局房间编辑、家具/战利品展示和三宠物互动，旧固定槽位模型只用于存档兼容；Cocos 正式 Web 构建与设备验收仍待完成
 - Cocos 版本沿用旧版的深色暖废土、余火橙和功能青视觉语言
 - 详细范围与运行方式见 `cocos/A1_VERTICAL_SLICE.md`
 
-## 验证
+## 旧版验证
+
+在仓库目录执行 `npm ci` 安装锁定版本的 TypeScript。迁移时，网页战斗、数值、蓝图和文档测试均通过。原客户端还有以下问题，保留供恢复 Cocos 开发时处理。
+
+| 命令 | 迁移时的结果 |
+|---|---|
+| `npm run test:architecture` | `UiRouter.ts` 超过 250 行。渲染层调用的 `EnemySeparationSystem.ts` 放在模拟系统目录，未接入 `CombatSimulation.ts`。本机生成的 `cocos-service.json` 已排除出 Git，该检查仍会检查磁盘上是否存在此文件。 |
+| `npm run test:cocos-core` | TypeScript 5.8.2 在 `cocos/tests/home-action-feedback.test.ts` 第 26、32 行报告事件类型不匹配，测试在编译阶段停止。 |
 
 ```powershell
 npm test

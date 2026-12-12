@@ -6,6 +6,7 @@
 /native/
 /node_modules/
 /.test-build/
+/settings/v2/packages/cocos-service.json
 
 *.log
 *.sql

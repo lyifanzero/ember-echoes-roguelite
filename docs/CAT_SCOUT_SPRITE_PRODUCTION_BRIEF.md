@@ -100,4 +100,4 @@ Avoid: frame-to-frame costume changes, color drift, anatomy drift, cropped ears 
 ## 6. 尚需用户确认
 
 1. 是否采用推荐的“96×96 低分辨率手绘像素风”，还是改为“非像素手绘卡通风”。
-2. 是否允许内置图像生成器临时写入 `C:\Users\Administrator\.codex\generated_images`；确认后最终选中资产会复制进 `E:\codex\game`，不会修改或删除其他 C 盘文件。
+2. 是否允许内置图像生成器临时写入 `C:\Users\Administrator\.codex\generated_images`？确认后最终选中资产会复制进 `E:\codex\game\ember-echoes`，不会修改或删除其他 C 盘文件。

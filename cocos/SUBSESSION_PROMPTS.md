@@ -16,7 +16,7 @@
 ```text
 目标：在不改变现有可见玩法和数值结果的前提下，把当前 Cocos 客户端拆分成可由多个会话并行开发的稳定架构。
 
-仓库：E:\codex\game
+仓库路径为 E:\codex\game\ember-echoes
 
 开始前完整阅读：
 - cocos/ARCHITECTURE.md
