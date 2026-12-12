@@ -13,6 +13,15 @@ export interface EquipmentInstance {
 }
 
 export type EquipmentAcquireResult = 'added' | 'merged' | 'requires-specialization' | 'full' | 'rejected';
+export type EquipmentAcquireOutcome = 'added' | 'merged' | 'requires-specialization' | 'full' | 'maxed' | 'rejected';
+
+export interface EquipmentAcquirePreview {
+  equipmentId: EquipmentId;
+  outcome: EquipmentAcquireOutcome;
+  targetSlotIndex: number | null;
+  targetInstanceId: number | null;
+  targetLevel: WeaponLevel | null;
+}
 
 export class EquipmentLoadout {
   public static readonly slotCount = 6;
@@ -72,6 +81,19 @@ export class EquipmentLoadout {
     return 'added';
   }
 
+  public previewAcquire(equipmentId: EquipmentId): EquipmentAcquirePreview {
+    const definition = EQUIPMENT.find((item) => item.id === equipmentId);
+    if (!definition) return { equipmentId, outcome: 'rejected', targetSlotIndex: null, targetInstanceId: null, targetLevel: null };
+    const existingIndex = this.slots.findIndex((slot) => slot?.equipmentId === equipmentId);
+    const existing = existingIndex >= 0 ? this.slots[existingIndex] : null;
+    const unique = definition.category !== '攻击武器';
+    if (existing && unique) return this.previewMerge(equipmentId, existingIndex, existing);
+    const emptyIndex = this.slots.findIndex((slot) => slot === null);
+    if (emptyIndex >= 0) return { equipmentId, outcome: 'added', targetSlotIndex: emptyIndex, targetInstanceId: null, targetLevel: null };
+    if (existing) return this.previewMerge(equipmentId, existingIndex, existing);
+    return { equipmentId, outcome: 'full', targetSlotIndex: null, targetInstanceId: null, targetLevel: null };
+  }
+
   public tryAdd(equipmentId: EquipmentId): boolean {
     const result = this.acquire(equipmentId);
     return result === 'added' || result === 'merged';
@@ -89,16 +111,21 @@ export class EquipmentLoadout {
     return true;
   }
 
-  public chooseOverclock(instanceId: number, enabled: boolean): boolean {
+  public completeLevelFiveChoice(instanceId: number, enabled: boolean): boolean {
     const instance = this.find(instanceId);
-    if (!instance || instance.level < 5) return false;
+    if (!instance || instance.level !== 4 || instance.specialization === null) return false;
+    instance.level = 5;
     instance.overclocked = enabled;
     return true;
   }
 
   public replace(slotIndex: number, equipmentId: EquipmentId): boolean {
     if (slotIndex < 0 || slotIndex >= this.slots.length) return false;
-    if (!EQUIPMENT.some((item) => item.id === equipmentId)) return false;
+    const definition = EQUIPMENT.find((item) => item.id === equipmentId);
+    if (!definition) return false;
+    if (this.slots[slotIndex]?.equipmentId === equipmentId) return false;
+    const unique = definition.category !== '攻击武器';
+    if (unique && this.slots.some((slot, index) => index !== slotIndex && slot?.equipmentId === equipmentId)) return false;
     this.slots[slotIndex] = {
       instanceId: this.nextInstanceId++,
       equipmentId,
@@ -120,6 +147,21 @@ export class EquipmentLoadout {
   private mergeExisting(instance: EquipmentInstance): EquipmentAcquireResult {
     if (instance.level >= 3 && instance.specialization === null) return 'requires-specialization';
     return this.mergeInstance(instance);
+  }
+
+  private previewMerge(equipmentId: EquipmentId, slotIndex: number, instance: EquipmentInstance): EquipmentAcquirePreview {
+    const outcome: EquipmentAcquireOutcome = instance.level >= 5
+      ? 'maxed'
+      : instance.level >= 3 && instance.specialization === null
+        ? 'requires-specialization'
+        : 'merged';
+    return {
+      equipmentId,
+      outcome,
+      targetSlotIndex: slotIndex,
+      targetInstanceId: instance.instanceId,
+      targetLevel: instance.level,
+    };
   }
 
   private mergeInstance(instance: EquipmentInstance): EquipmentAcquireResult {

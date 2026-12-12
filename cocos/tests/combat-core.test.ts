@@ -68,6 +68,64 @@ function deterministicSummary(seed: number, equipment: EquipmentId[]) {
 }
 
 {
+  const simulation = new CombatSimulation({ autoSpawn: false });
+  assert(simulation.snapshot().eliteEncounter.state === 'not-planned' && simulation.snapshot().eliteEncounter.arrivalSeconds === null, 'a stage without an elite schedule must expose an explicit not-planned encounter state');
+}
+
+{
+  const simulation = new CombatSimulation({
+    autoSpawn: true,
+    seed: 0xe11e0001,
+    maxHp: 10000,
+    equipment: [],
+    durationSeconds: 24,
+    enemyKinds: ['scavenger', 'charger', 'ranger', 'elite'],
+    eliteEverySeconds: 6,
+  });
+  assert(simulation.snapshot().eliteEncounter.state === 'scheduled' && simulation.snapshot().eliteEncounter.arrivalSeconds === 6, 'an elite-enabled stage must expose its factual schedule before arrival');
+  const eliteIds = new Set<number>();
+  for (let frame = 0; frame < 480; frame++) {
+    simulation.update(0.05, { x: 1, y: 0 });
+    for (const enemy of simulation.snapshot().enemies) {
+      if (enemy.kind === 'elite') eliteIds.add(enemy.id);
+    }
+  }
+  assert(eliteIds.size === 1, `elite-enabled stages should schedule exactly one elite instead of leaking it into ordinary waves (seen=${eliteIds.size})`);
+  assert(['active', 'resolved'].includes(simulation.snapshot().eliteEncounter.state), 'a successfully spawned elite must leave the scheduled state');
+  assert(simulation.snapshot().enemies.every((enemy) => enemy.kind !== 'boss'), 'Boss ids must never leak into an ordinary wave pool');
+}
+
+{
+  const simulation = new CombatSimulation({
+    autoSpawn: true,
+    seed: 0xe11e0002,
+    maxHp: 1000,
+    equipment: [],
+    enemyCapacity: 1,
+    durationSeconds: 5,
+    enemyKinds: ['scavenger', 'elite'],
+    eliteEverySeconds: 0.01,
+  });
+  const initialEnemy = simulation.snapshot().enemies[0];
+  assert(initialEnemy?.kind === 'scavenger', 'retry fixture should begin with a full ordinary enemy pool');
+  simulation.update(0.05, { x: 0, y: 0 });
+  assert(simulation.snapshot().enemies.every((enemy) => enemy.kind !== 'elite'), 'full pool should reject the first elite attempt');
+  assert(simulation.snapshot().eliteEncounter.state === 'scheduled', 'a rejected elite spawn must remain scheduled instead of falsely reporting arrival');
+  assert(!simulation.consumeEvents().some((event) => event.type === 'elite-spawned'), 'a rejected pool acquire must not publish a false elite arrival');
+  assert(simulation.damageEnemy(initialEnemy.id, 9999), 'retry fixture should free the occupied pool slot');
+  simulation.consumeEvents();
+  simulation.update(0.05, { x: 0, y: 0 });
+  const elite = simulation.snapshot().enemies.find((enemy) => enemy.kind === 'elite');
+  assert(elite && simulation.snapshot().eliteEncounter.state === 'active', 'failed elite acquire must retry once capacity becomes available and then report the active encounter');
+  const arrivalEvents = simulation.consumeEvents().filter((event) => event.type === 'elite-spawned');
+  assert(arrivalEvents.length === 1 && arrivalEvents[0]?.enemyId === elite.id, 'successful retry must publish exactly one arrival fact for the acquired elite entity');
+  simulation.update(0.05, { x: 0, y: 0 });
+  assert(!simulation.consumeEvents().some((event) => event.type === 'elite-spawned'), 'an active planned elite must never publish a second arrival fact');
+  assert(simulation.damageEnemy(elite.id, 9999), 'elite lifecycle fixture must be able to resolve the spawned elite');
+  assert(simulation.snapshot().eliteEncounter.state === 'resolved' && !simulation.snapshot().elitePresent, 'defeating the scheduled elite must retain a resolved state after its body leaves the battlefield');
+}
+
+{
   const simulation = new CombatSimulation({ autoSpawn: false, enemyCapacity: 1, projectileCapacity: 1 });
   assert(simulation.spawnEnemy('scavenger', 40, 0), 'bounded performance fixture should acquire its enemy slot');
   assert(simulation.spawnEnemy('charger', 80, 0) === null, 'enemy pool should reject over-capacity spawns');
@@ -83,6 +141,32 @@ function deterministicSummary(seed: number, equipment: EquipmentId[]) {
   simulation.update(0.05, { x: 0, y: 0 });
   assert(scavenger.phase === 'approach', 'scavenger should remain a continuous chaser');
   assert(charger.phase === 'windup', 'charger should telegraph before dashing');
+}
+
+{
+  const simulation = new CombatSimulation({ autoSpawn: false, seed: 44, equipment: [] });
+  const scavenger = simulation.spawnEnemy('scavenger', 0, 0);
+  assert(scavenger, 'contact attribution fixture should spawn its attacker');
+  simulation.update(0.01, { x: 0, y: 0 });
+  const contact = simulation.consumeEvents().find((event) => event.type === 'player-hit');
+  assert(contact?.type === 'player-hit', 'enemy contact should produce a player-hit event');
+  assert(contact.source.kind === 'contact' && contact.source.enemyKind === 'scavenger' && contact.source.enemyId === scavenger.id, 'contact damage must retain the exact attacker in the core event');
+  const contactSnapshot = simulation.snapshot();
+  assert(contactSnapshot.lastDamage?.kind === 'contact' && contactSnapshot.damageSources[0]?.enemyKind === 'scavenger', 'combat snapshot should retain recent and accumulated contact attribution');
+}
+
+{
+  const simulation = new CombatSimulation({ autoSpawn: false, seed: 45, equipment: [], maxHp: 1000 });
+  const ranger = simulation.spawnEnemy('ranger', 150, 0);
+  assert(ranger, 'projectile attribution fixture should spawn its attacker');
+  const events = [];
+  for (let frame = 0; frame < 180; frame++) {
+    simulation.update(1 / 60, { x: 0, y: 0 });
+    events.push(...simulation.consumeEvents());
+  }
+  const projectileHit = events.find((event) => event.type === 'player-hit');
+  assert(projectileHit?.type === 'player-hit', 'enemy projectile should eventually hit the stationary player');
+  assert(projectileHit.source.kind === 'enemy-projectile' && projectileHit.source.enemyKind === 'ranger' && projectileHit.source.enemyId === ranger.id, 'projectile damage must retain the firing enemy after leaving its body');
 }
 
 {
@@ -133,15 +217,15 @@ function deterministicSummary(seed: number, equipment: EquipmentId[]) {
       seed: 0xa100123,
       equipment: ['ember-repeater', 'star-ring-blade'],
       elapsed: 6,
-      kills: 5,
+      kills: 6,
       shotsFired: 16,
       hits: 16,
-      damageDealt: 285.199,
+      damageDealt: 240,
       damageTaken: 12,
       hp: 88,
-      enemies: 5,
+      enemies: 4,
       projectiles: 0,
-      eventCount: 39,
+      eventCount: 42,
     },
     {
       seed: 0xa100456,
@@ -150,29 +234,29 @@ function deterministicSummary(seed: number, equipment: EquipmentId[]) {
       kills: 4,
       shotsFired: 16,
       hits: 13,
-      damageDealt: 200,
+      damageDealt: 196,
       damageTaken: 24,
       hp: 76,
       enemies: 6,
       projectiles: 3,
-      eventCount: 40,
+      eventCount: 43,
     },
     {
       seed: 0xa100789,
       equipment: ['sentry-node', 'crystal-shield'],
       elapsed: 6,
-      kills: 1,
+      kills: 0,
       shotsFired: 7,
-      hits: 6,
-      damageDealt: 54,
+      hits: 7,
+      damageDealt: 63,
       damageTaken: 6,
       hp: 94,
-      enemies: 9,
-      projectiles: 1,
-      eventCount: 15,
+      enemies: 10,
+      projectiles: 0,
+      eventCount: 17,
     },
   ]);
-  assert(actual === expected, 'fixed seed combat summaries must remain equivalent after system splitting');
+  assert(actual === expected, `fixed seed combat summaries must preserve gameplay values and count the new telegraph facts exactly\nactual=${actual}\nexpected=${expected}`);
 }
 
 console.log('Cocos combat core test passed: targeting, precision, pools, enemies, four attacks and deployment.');

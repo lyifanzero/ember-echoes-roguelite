@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="theme-color" content="#081728">
+<title>余火回响 · 尾迹号远征</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;margin:0;overflow:hidden;overscroll-behavior:none;touch-action:none;background:#050d19;color:#fff5dc;font:21px/1.5 "Microsoft YaHei","PingFang SC",sans-serif;user-select:none;-webkit-user-select:none}
+#stage{position:absolute;top:50%;left:50%;width:1280px;height:720px;overflow:hidden;background:#0b1a2a;isolation:isolate;transform-origin:center}
+#scene,#ui,.page{position:absolute;inset:0;width:100%;height:100%}
+#ui,.page{pointer-events:none}
+#scene{touch-action:none}
+button,input{pointer-events:auto;font:inherit;color:inherit;cursor:pointer}
+button{position:relative;display:flex;justify-content:center;align-items:center;gap:12px;min-height:56px;padding:8px 25px;font-weight:800;background:#142941;color:#fff3d1;border:3px solid #71909b;box-shadow:inset 0 3px #c8faff18,inset 0 -4px #0a1a2b,0 4px #060f20;outline:2px solid #081321;border-radius:6px;transition:transform .13s,filter .13s,border-color .13s}
+button svg{width:27px;height:27px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+button:disabled{opacity:.53;filter:grayscale(.5);cursor:default}
+button:focus-visible{outline:4px solid #7df1eb;outline-offset:3px}
+@media(hover:hover){button:enabled:hover{filter:brightness(1.19);border-color:#fff4bf;transform:translateY(-3px)}}
+button:enabled:active{transform:translateY(3px);box-shadow:inset 0 3px #090f2240}
+.primary{color:#442010;text-shadow:0 1px #ffe590;background:linear-gradient(#ffd578,#ffb24e 65%,#ff9e40);border-color:#ffe4a0;box-shadow:inset 0 -5px #dd6627,0 5px #7d3321,0 7px #101328;outline:3px solid #102134}
+button.selected{border-color:#ffce71;background:linear-gradient(125deg,#473630,#242e3c);box-shadow:inset 0 0 0 2px #a96035,0 4px #070f1e}
+.sq{width:57px;height:55px;padding:0;min-height:0;background:#0e2537de;border:2px solid #bdd1ca99}
+.tools,.row,.foot,.head,.actions,.flex,.items{display:flex;align-items:center;gap:18px}
+.tools{position:absolute;top:26px;right:31px;gap:13px}
+.head{height:98px;justify-content:space-between}
+.foot{position:absolute;bottom:36px;left:60px;right:60px;justify-content:space-between}
+.foot .primary,.actions .primary{min-width:228px;min-height:67px;font-size:25px}
+.grow{flex:1}
+.page{padding:4px 60px 35px;background:linear-gradient(140deg,#061628ec,#10223ad9 60%,#080f20ed);animation:enter .26s ease-out}
+.clear{background:none}
+@keyframes enter{from{opacity:.25;transform:translateY(7px)}to{opacity:1;transform:none}}
+@keyframes bob{50%{transform:translateY(-5px)}}
+@keyframes glint{50%{opacity:.54}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+b,h1,h2,h3,p,small{margin:0}
+h1{font-size:38px;letter-spacing:3px;font-weight:950;line-height:1.3}
+h2{font-size:31px;line-height:1.35;letter-spacing:2px}
+h3{font-size:24px;letter-spacing:1px}
+p{font-size:20px;line-height:1.58;font-weight:500;color:#d5e2e1}
+small{font-size:18px;font-weight:500;color:#afcad0}
+em{font-style:normal;color:#ffcf79} strong{color:#89e9ce} i{font-style:normal}
+.mono,.kicker{font:700 18px/1.5 Consolas,monospace;letter-spacing:2px;color:#95deda}
+.kicker{letter-spacing:4px}
+.pip{display:inline-block;background:#ffbd65;width:10px;height:10px;transform:rotate(45deg);margin-right:12px}
+.menu{position:absolute;top:345px;left:120px;width:325px;display:grid;gap:18px}
+.menu button{height:63px;font-size:24px;justify-content:start;padding:0 27px;gap:17px;letter-spacing:3px;background-color:#102438f5;border-color:#9caea7}
+.menu button.primary{border-color:#ffebad;height:75px;font-size:29px}
+.menu button svg:last-child{margin-left:auto;width:19px}
+.menu .resume{font-size:18px;letter-spacing:0}
+.footnote{position:absolute;bottom:19px;left:35px;color:#dbe8e3;font-size:16px;text-shadow:0 2px 4px #021421}
+.crew{display:grid;grid-template-columns:432px auto;gap:32px}
+.panel,.dialog{background:#0f2438f2;border:2px solid #527482;border-radius:9px;padding:25px;box-shadow:0 5px 0 #05101c,inset 0 2px #b3ffff12}
+.crew .panel{height:475px}
+.petshow{height:209px;position:relative;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 74%,#53939957,transparent 65%);border-bottom:2px solid #5c7e813d}
+.petshow img{width:203px;animation:bob 2.8s ease-in-out infinite;filter:drop-shadow(0 7px 1px #07152366)}
+.petshow .flex{position:absolute;right:0;bottom:13px;gap:4px;color:#ff9b80;font:bold 19px monospace}
+.tabs{display:flex;gap:12px}
+.tabs button{flex:1;padding:0 12px;min-height:56px;font-size:21px;white-space:nowrap}
+.petshow+h2{margin-top:15px}
+.kits{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:18px}
+.kit{padding:12px;height:110px;gap:11px;justify-content:flex-start;text-align:left;border:2px solid #476576}
+.kit b{font-size:22px}
+.kit small{display:block;line-height:1.4;font-size:18px;margin-top:4px;text-wrap:balance}
+.kit .check{position:absolute;top:6px;right:9px;color:#ffd778}
+.ico{display:inline-block;object-fit:contain;vertical-align:middle;flex-shrink:0;image-rendering:pixelated}
+.center{display:flex;align-items:center;justify-content:center}
+.dialog{padding:32px 40px;min-width:590px;max-width:1150px;box-shadow:0 0 0 5px #071323,0 10px 26px #030a19ac}
+.dialog h1{margin-bottom:22px}
+.actions{margin-top:28px;justify-content:center}
+.veil{background:#030e1bcf}
+.subtitle{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;gap:15px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:23px;width:100%;margin:20px auto 0}
+.cards button{flex-direction:column;width:100%;gap:10px;min-height:260px;padding:20px 18px;border:2px solid #77939a;box-shadow:inset 0 3px #a5cdd61c,inset 0 -6px #07182991,0 5px #030d1c;background:linear-gradient(155deg,#23405a,#102034);overflow:hidden}
+.cards button .art{display:flex;align-items:center;justify-content:center;height:101px;width:100%;position:relative;background:radial-gradient(ellipse, #86fcff27,transparent 65%)}
+.supply{display:flex;flex-direction:column;gap:12px}
+.supply>button:first-child{height:279px}
+.cards .extra{min-height:49px;padding:6px;font-size:19px;color:#aef8e0;border:2px solid #619d9c}
+.cards p{font-size:19px}
+.cards .stripe{position:absolute;height:5px;background:var(--tint);top:0;left:15%;right:15%}
+.cards .kind{color:var(--tint);font-size:18px;letter-spacing:3px}
+.navcards button{height:349px}
+.navcards p{height:66px;margin-top:6px}
+.items{gap:9px}
+.items button,.slot{width:77px;height:73px;padding:4px;display:flex;align-items:center;justify-content:center;position:relative;background:#0a1a2c;border:2px solid #3d6073;border-radius:6px}
+.slot small,.items button small{position:absolute;bottom:-4px;right:0;font:bold 15px monospace;background:#092036;padding:2px 4px;border-radius:4px;color:#ffdb90}
+.slot:empty:before{content:'+';opacity:.24}
+.hr{background:#54748a7d;height:2px;margin:21px 0}
+.label{font-size:19px;color:#93c4cb;letter-spacing:2px}
+.line{display:flex;align-items:center;gap:23px;padding:12px 0;border-bottom:1px dashed #4d6a7e}
+p{text-wrap:pretty}
+.dialog .line p{line-height:1.45}
+.dialog .subtitle h1{margin-bottom:0}
+
+.line:last-child{border-bottom:0}
+.line b{font-size:22px}
+.line>svg{stroke:#83d5db;fill:none;width:38px;height:38px;flex-shrink:0;stroke-width:2}
+input{accent-color:#ffbe5c;width:290px;height:42px}
+.homebtn{position:absolute;background:none!important;border:0;box-shadow:none!important;padding:0;outline:none;min-height:0}
+.homebtn:hover{filter:drop-shadow(0 0 9px #ffb440)!important}
+.home .foot,.home .head{filter:drop-shadow(0 3px 4px #160d12)}
+.home .foot{bottom:23px;left:30px;right:30px}
+.home .head{margin:0 -30px}
+.home .head h2{font-size:26px;background:#152235ed;padding:10px 19px;border:2px solid #dac18d;border-radius:6px}
+#tip{position:absolute;bottom:111px;max-width:900px;left:50%;transform:translateX(-50%);font-weight:700;pointer-events:none;padding:12px 25px;background:#0a192bea;color:#ffe0a7;border:2px solid #ca9960;border-radius:6px;box-shadow:0 4px 0 #04131d;text-align:center}
+#tip:empty{display:none}
+#ui:has(.home) + #tip{bottom:auto;top:104px}
+#tip{white-space:nowrap}
+@media(max-width:950px),(max-height:550px){.kit small{font-size:19px}.sq{height:65px;width:65px} .cards .extra{min-height:57px}.line{padding:10px 0}.kit{gap:7px;padding:8px}}
+#intro{margin:300px auto;text-align:center}
+</style></head><body><main id="stage"><canvas id="scene" width="1280" height="720"></canvas><section id="ui"><div id="intro">正在唤醒尾迹号…</div></section><div id="tip" role="status"></div></main>
+<script>
+const sources=/*ASSETS*/;
+/*APP*/
+</script></body></html>

@@ -13,6 +13,8 @@
     "assets/scripts/core/**/*.ts",
     "assets/scripts/content/**/*.ts",
     "assets/scripts/application/**/*.ts",
+    "assets/scripts/platform/ClockAdapter.ts",
+    "assets/scripts/platform/ClipboardAdapter.ts",
     "tests/**/*.ts"
   ]
 }

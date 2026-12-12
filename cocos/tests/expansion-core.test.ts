@@ -4,9 +4,10 @@ import { EquipmentLoadout } from '../assets/scripts/core/run/EquipmentLoadout';
 import { CargoHold } from '../assets/scripts/core/run/CargoHold';
 import { RouteGenerator } from '../assets/scripts/core/run/RouteGenerator';
 import { parseSave } from '../assets/scripts/core/profile/SaveMigration';
-import { PETS, EQUIPMENT, LOOT, FURNITURE, STAGES } from '../assets/scripts/content/content-registry';
+import { ACTIVE_EXPEDITION, FULL_EXPEDITION_STAGES, PETS, EQUIPMENT, LOOT, FURNITURE, HOME_TROPHIES, ROUTES, findHomeTrophiesForAchievement, findHomeTrophiesForRoute } from '../assets/scripts/content/content-registry';
 import { AchievementTracker } from '../assets/scripts/core/profile/AchievementTracker';
 import { ProfileState } from '../assets/scripts/core/profile/ProfileState';
+import { CombatWorld } from '../assets/scripts/core/combat/CombatWorld';
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
@@ -16,7 +17,11 @@ function assert(condition: unknown, message: string): asserts condition {
   assert(PETS.length === 8, 'A2 should expose eight playable pet definitions');
   assert(PETS.slice(0, 3).every((pet) => pet.advantages.length === 2 && pet.builds.length === 2), 'A1 pets should retain two advantages and two viable builds');
   assert(EQUIPMENT.filter((item) => item.category === '攻击武器' || item.category === '部署装置').length === 9, 'A2 should expose nine weapon definitions');
-  assert(LOOT.length === 12 && FURNITURE.length === 8 && STAGES.length === 10, 'A2 content counts should remain explicit and bounded');
+  assert(LOOT.length === 12 && FURNITURE.length === 9 && FULL_EXPEDITION_STAGES.length === 10, 'A2 content counts should remain explicit and bounded');
+  assert(ACTIVE_EXPEDITION.stages.length === 3, 'the playable A1 expedition should stay bounded to three stages');
+  assert(HOME_TROPHIES.length === 14 && HOME_TROPHIES.every((item) => item.name && item.description && item.visualVariant), 'the home collection must expose three milestones plus eleven route souvenirs as explicit player-facing content');
+  assert(findHomeTrophiesForAchievement('first-extraction')[0]?.id === 'return-beacon' && findHomeTrophiesForAchievement('pet-victory')[0]?.id === 'companion-medal', 'the extraction and full-victory product branches must map to distinct achievement collectibles');
+  assert(ROUTES.filter((route) => route.id !== 'boss-core').every((route) => findHomeTrophiesForRoute(route.id)[0]?.sourceId === route.id), 'every playable ordinary route must map to one factual return souvenir');
   const tracker = new AchievementTracker();
   const first = tracker.evaluate({ petId: 'cat-scout', victory: true, damageTaken: 0, weapons: ['ember-repeater'], weaponKinds: ['repeater'], eliteKilledAtLowHealth: false, difficulty: 'brutal' });
   assert(first.includes('no-damage') && first.includes('brutal-clear'), 'achievement conditions should be data-driven');
@@ -109,6 +114,17 @@ function assert(condition: unknown, message: string): asserts condition {
 }
 
 {
+  const world = new CombatWorld({ autoSpawn: false, seed: 102, maxHp: 100 });
+  const healing = world.spawnDrop('healing', world.player.x, world.player.y, 18);
+  assert(healing, 'healing preservation fixture should create one nearby recovery drop');
+  assert(world.collectDrop(healing.id) === null && world.drops.length === 1, 'full-health auto collection must leave recovery on the battlefield instead of consuming it for zero healing');
+  world.damagePlayer(30);
+  const collected = world.collectDrop(healing.id);
+  assert(collected?.kind === 'healing' && world.snapshot().drops.length === 0, 'the same recovery drop should become collectable after the player takes damage');
+  assert(world.healPlayer(collected.amount) > 0 && world.player.hp > 70, 'collecting preserved recovery should restore real health');
+}
+
+{
   const rabbit = new CombatSimulation({ autoSpawn: false, petId: 'rabbit-scavenger' });
   rabbit.update(1, { x: 1, y: 0 });
   assert(rabbit.snapshot().player.petRuleMeter > 0, 'rabbit movement should accumulate a visible rhythm meter');
@@ -145,6 +161,12 @@ function assert(condition: unknown, message: string): asserts condition {
   assert(loadout.chooseSpecialization(instance.instanceId, 'a'), 'level-three specialization should be selectable once');
   assert(!loadout.chooseSpecialization(instance.instanceId, 'b'), 'specializations must be mutually exclusive');
   assert(loadout.merge(instance.instanceId) === 'merged', 'selected specialization should allow further progression');
+  loadout.acquire('twin-arc');
+  loadout.acquire('pulse-coil');
+  loadout.acquire('sentry-node');
+  const fullPreview = loadout.previewAcquire('rift-railgun');
+  assert(fullPreview.outcome === 'full', 'a new attack should preview explicit replacement when all six slots are occupied');
+  assert(!loadout.replace(0, 'crystal-shield'), 'replacement must preserve defense and deployment uniqueness');
 }
 
 {
@@ -158,18 +180,36 @@ function assert(condition: unknown, message: string): asserts condition {
   secureCargo.add('blueprint-chip');
   const retained = secureCargo.onDefeat();
   assert(retained.length === 1 && retained[0].secure, 'defeat should retain secure cargo only');
+  const stackedCargo = new CargoHold(3, 1);
+  stackedCargo.add('recovered-parts');
+  stackedCargo.add('recovered-parts');
+  assert(stackedCargo.secureCurrentItem(0), 'safety slot should protect one unit from a stack');
+  const stackedSnapshot = stackedCargo.snapshot();
+  assert(stackedSnapshot.items.some((item) => item.secure && item.quantity === 1), 'protected stack unit should become an explicit secure item');
+  assert(stackedSnapshot.items.some((item) => !item.secure && item.quantity === 1), 'unprotected stack remainder should stay at risk');
 }
 
 {
   const first = new RouteGenerator(77).generate();
   const second = new RouteGenerator(77).generate();
   assert(JSON.stringify(first) === JSON.stringify(second), 'route generation should be fixed-seed reproducible');
-  assert(first.length === 10 && first[2].canExtract && first[5].canExtract && first[9].boss, 'stages three, six and ten should expose extraction boundaries');
+  assert(first.length === 3 && first[1].canExtract && first[2].boss, 'A1 routes should expose the stage-two checkpoint and stage-three Boss');
+}
+
+{
+  const choices = new RouteGenerator(0x4a31).choicesForStage(2);
+  const dangerScores = choices.map((route) => route.enemyHealthMultiplier * route.enemySpeedMultiplier * route.spawnRateMultiplier);
+  assert(choices.length === 3 && new Set(choices.map((route) => route.id)).size === 3, 'route choice must offer three distinct regions');
+  assert(dangerScores.some((score) => score <= 0.96), 'every three-card route choice must contain a genuinely low-pressure option');
+  assert(dangerScores.some((score) => score > 0.96 && score <= 1.12), 'every three-card route choice must contain a medium-pressure option');
+  assert(dangerScores.some((score) => score > 1.12), 'every three-card route choice must contain a high-pressure option');
 }
 
 {
   const migrated = parseSave(JSON.stringify({ version: 1, profile: { cargoStored: 2, placedFurniture: [] }, settings: { audioEnabled: true }, activeRun: { cargoCount: 99 } }));
-  assert(migrated.version === 2, 'old save should migrate to the current version');
+  assert(migrated.version === 8, 'old save should migrate to the current version');
+  assert(migrated.profile.runsStarted === 0, 'old saves should receive a safe run sequence default');
+  assert(migrated.profile.homeResidentPetId === undefined, 'old saves without a resident field should leave safe default selection to ProfileState');
   assert(!Object.prototype.hasOwnProperty.call(migrated, 'activeRun'), 'permanent saves must exclude active runs');
   assert(parseSave('{broken').profile.cargoStored === 0, 'corrupt saves should fall back safely');
 }
@@ -179,8 +219,12 @@ function assert(condition: unknown, message: string): asserts condition {
   assert(!profile.placeFurniture('memorial-lamp', 'habitat-slot-1'), 'unowned furniture must not be placeable from cargo count alone');
   assert(profile.unlockFurniture('memorial-lamp'), 'successful extraction should be able to unlock the first furniture');
   assert(profile.placeFurniture('memorial-lamp', 'habitat-slot-1'), 'owned furniture should be placeable');
+  const firstSeed = profile.allocateRunSeed();
+  const secondSeed = profile.allocateRunSeed();
+  assert(firstSeed !== secondSeed, 'consecutive expeditions should receive different deterministic run seeds');
   const restored = new ProfileState(profile.toSave());
   assert(restored.snapshot().ownedFurniture.includes('memorial-lamp'), 'owned furniture should survive save and reload');
+  assert(restored.snapshot().runsStarted === 2, 'run sequence should survive save and reload');
 }
 
 {

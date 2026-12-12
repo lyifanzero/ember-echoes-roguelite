@@ -1,0 +1,6 @@
+test/*.png
+test/*.jpg
+!test/run-home.jpg
+!test/run-3-2.jpg
+!test/run-1-1.jpg
+!test/title.jpg

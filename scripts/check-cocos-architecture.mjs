@@ -65,6 +65,24 @@ try {
 }
 
 try {
+  const inputAdapter = await readScript('input/InputAdapter.ts');
+  if (/type\s*:\s*['"]run\.(?:skip-stage|restart-stage)['"]/.test(inputAdapter)) {
+    violations.push('cocos/assets/scripts/input/InputAdapter.ts exposes test-only stage skip/restart commands to normal player input.');
+  }
+} catch (error) {
+  if (error?.code !== 'ENOENT') throw error;
+}
+
+try {
+  const commands = await readScript('core/contracts/commands.ts');
+  if (/type\s*:\s*['"]equipment\.(?:merge|replace|abandon|specialize|overclock)['"]/.test(commands)) {
+    violations.push('core/contracts/commands.ts exposes direct equipment mutation outside the reward transaction.');
+  }
+} catch (error) {
+  if (error?.code !== 'ENOENT') throw error;
+}
+
+try {
   const runtimeFiles = await collectFiles(path.join(scriptsRoot, 'runtime'), (file) => file.endsWith('.ts'));
   for (const file of runtimeFiles) {
     const source = await readFile(file, 'utf8');

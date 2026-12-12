@@ -1,11 +1,13 @@
 import { AudioBus } from './AudioBus';
-import { findAudioCue } from './AudioCueMap';
+import { findAudioCue, resolveProceduralAudioProfile } from './AudioCueMap';
 import type { AudioCueId } from '../core/contracts/ids';
+import type { AudioSettingsState } from '../core/AudioSettings';
 
 export type AudioPage = 'title' | 'combat' | 'loadout' | 'home';
 
 export interface AudioSourceLike {
   clip?: unknown;
+  volume?: number;
   play(): void;
 }
 
@@ -25,10 +27,25 @@ export class AudioDirector {
 
   public attach(source: AudioSourceLike | null): void {
     this.audioSource = source;
+    if (this.audioSource && typeof this.audioSource.volume === 'number') this.audioSource.volume = this.muted ? 0 : this.music.volume;
   }
 
   public setMuted(muted: boolean): void {
     this.muted = muted;
+    if (this.audioSource && typeof this.audioSource.volume === 'number') this.audioSource.volume = muted ? 0 : this.music.volume;
+  }
+
+  public setSettings(settings: AudioSettingsState): void {
+    const muted = !settings.audioEnabled;
+    if (this.muted === muted
+      && this.music.volume === settings.musicVolume
+      && this.sfx.volume === settings.sfxVolume
+      && this.ui.volume === settings.sfxVolume) return;
+    this.muted = muted;
+    this.music.volume = settings.musicVolume;
+    this.sfx.volume = settings.sfxVolume;
+    this.ui.volume = settings.sfxVolume;
+    if (this.audioSource && typeof this.audioSource.volume === 'number') this.audioSource.volume = this.muted ? 0 : this.music.volume;
   }
 
   public setPage(page: AudioPage): void {
@@ -47,8 +64,9 @@ export class AudioDirector {
     if (this.muted) return false;
     const cue = findAudioCue(cueId);
     const bus = cue.bus === 'music' ? this.music : cue.bus === 'ui' ? this.ui : this.sfx;
+    if (bus.volume <= 0) return false;
     const accepted = bus.play(cue, duration);
-    if (accepted) this.playActualCue(cueId, duration);
+    if (accepted) this.playActualCue(cueId, duration, bus.volume);
     return accepted;
   }
 
@@ -62,18 +80,21 @@ export class AudioDirector {
     return this.currentPage;
   }
 
-  private playActualCue(cueId: AudioCueId, duration: number): void {
-    if (this.audioSource?.clip) this.audioSource.play();
+  private playActualCue(cueId: AudioCueId, duration: number, volume: number): void {
+    if (this.audioSource?.clip) {
+      if (typeof this.audioSource.volume === 'number') this.audioSource.volume = volume;
+      this.audioSource.play();
+    }
     const AudioContextConstructor = (globalThis as typeof globalThis & { AudioContext?: new () => AudioContext }).AudioContext;
     if (!AudioContextConstructor) return;
     try {
       const context = new AudioContextConstructor();
       const oscillator = context.createOscillator();
       const gain = context.createGain();
-      const frequency = cueId.startsWith('music.') ? 110 : cueId.includes('player-hit') ? 180 : cueId.includes('boss') ? 90 : cueId.includes('weapon') ? 320 : 240;
-      oscillator.frequency.value = frequency;
-      oscillator.type = cueId.startsWith('music.') ? 'triangle' : 'square';
-      gain.gain.setValueAtTime(0.035, context.currentTime);
+      const profile = resolveProceduralAudioProfile(cueId);
+      oscillator.frequency.value = profile.frequency;
+      oscillator.type = profile.oscillatorType;
+      gain.gain.setValueAtTime(0.035 * volume, context.currentTime);
       gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + Math.min(0.45, Math.max(0.04, duration)));
       oscillator.connect(gain);
       gain.connect(context.destination);

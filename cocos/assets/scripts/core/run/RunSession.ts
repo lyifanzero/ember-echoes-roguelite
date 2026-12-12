@@ -2,9 +2,8 @@ import {
   EQUIPMENT,
   PETS,
   ROUTES,
-  UPGRADES,
   DIFFICULTIES,
-  STAGES,
+  ACTIVE_EXPEDITION,
   findPet,
   findRoute,
 } from '../../content/content-registry';
@@ -12,10 +11,37 @@ import { ProfileState } from '../profile/ProfileState';
 import { RunState, type GameMode, type RunScreen, type StageRecord } from './RunState';
 import { EquipmentLoadout } from './EquipmentLoadout';
 import { RouteGenerator } from './RouteGenerator';
+import { resolveRouteEffects } from './RouteEffects';
 import type { EquipmentOffer, LootOffer } from './LootResolver';
 import type { CargoId, DifficultyId, EquipmentId, PetId, RewardId, RouteId, SkillId, UpgradeId } from '../contracts/ids';
-import type { BuildSnapshot, BuildStatSourceSnapshot } from '../contracts/snapshots';
+import type { BuildSnapshot, BuildStatSourceSnapshot, CargoProtectionFeedbackSnapshot, CombatPerformanceSnapshot, CombatSnapshot, EquipmentRewardFeedbackSnapshot, SkillRewardFeedbackSnapshot } from '../contracts/snapshots';
 import type { CombatOptions, CombatStats } from '../types';
+import { deriveSeed } from '../math';
+import { resolveEquipmentTuning } from '../combat/EquipmentSpecialization';
+import { resolveSkillChoicePreview, resolveSkillChoiceSlots, resolveSkillEffects } from './SkillResolver';
+import { resolveRouteSalvage } from './RouteSalvage';
+
+export type EquipmentRewardChoiceResult = 'resolved' | 'needs-resolution' | 'rejected';
+export type EquipmentRewardResolutionResult =
+  | { status: 'resolved'; feedback: EquipmentRewardFeedbackSnapshot }
+  | { status: 'needs-resolution' | 'rejected' };
+export type SkillRewardResolutionResult =
+  | { status: 'resolved'; feedback: SkillRewardFeedbackSnapshot }
+  | { status: 'rejected' };
+
+export type CargoRewardChoiceResult =
+  | { status: 'resolved'; action: 'added'; cargoId: CargoId; addedQuantity: 1 }
+  | { status: 'resolved'; action: 'stacked'; cargoId: CargoId; addedQuantity: 1 }
+  | { status: 'resolved'; action: 'replaced'; cargoId: CargoId; addedQuantity: 1; removedCargoId: CargoId; removedQuantity: number }
+  | { status: 'needs-resolution' }
+  | { status: 'rejected' };
+
+export type CargoRewardAbandonResult =
+  | { status: 'resolved'; selectedCargoId: CargoId | null; candidateCargoIds: readonly CargoId[] }
+  | { status: 'rejected' };
+export type CargoProtectionResult =
+  | { status: 'resolved'; feedback: CargoProtectionFeedbackSnapshot }
+  | { status: 'rejected' };
 
 export class RunSession {
   public readonly runState: RunState;
@@ -76,6 +102,9 @@ export class RunSession {
 
   public buildSnapshot(): BuildSnapshot {
     const pet = findPet(this.runState.selectedPet);
+    const loadout = this.runState.equipmentLoadout.ids.length > 0
+      ? this.runState.equipmentLoadout
+      : EquipmentLoadout.fromIds(this.runState.selectedEquipment);
     let maxHp = pet.maxHp;
     let moveSpeed = pet.moveSpeed;
     let damageMultiplier = pet.damageMultiplier;
@@ -89,33 +118,23 @@ export class RunSession {
       { stat: 'damage-reduction', source: 'pet', sourceId: pet.id, value: pet.damageReduction },
       { stat: 'luck', source: 'pet', sourceId: pet.id, value: pet.luck },
     ];
-    for (const upgrade of this.runState.upgrades) {
-      if (upgrade === 'volatile-core') {
-        damageMultiplier *= 1.18;
-        maxHp -= 10;
-        sources.push({ stat: 'damage', source: 'upgrade', sourceId: upgrade, value: 0.18 });
-        sources.push({ stat: 'max-hp', source: 'upgrade', sourceId: upgrade, value: -10 });
-      } else if (upgrade === 'rapid-servos') {
-        fireRateMultiplier *= 1.16;
-        moveSpeed *= 0.93;
-        sources.push({ stat: 'fire-rate', source: 'upgrade', sourceId: upgrade, value: 0.16 });
-        sources.push({ stat: 'move-speed', source: 'upgrade', sourceId: upgrade, value: -0.07 });
-      } else if (upgrade === 'reinforced-suit') {
-        damageReduction += 0.12;
-        maxHp += 8;
-        damageMultiplier *= 0.92;
-        sources.push({ stat: 'damage-reduction', source: 'upgrade', sourceId: upgrade, value: 0.12 });
-        sources.push({ stat: 'max-hp', source: 'upgrade', sourceId: upgrade, value: 8 });
-        sources.push({ stat: 'damage', source: 'upgrade', sourceId: upgrade, value: -0.08 });
-      }
+    const skillEffects = resolveSkillEffects(this.runState.upgrades, loadout.ids);
+    maxHp += skillEffects.maxHpFlat;
+    moveSpeed *= skillEffects.moveSpeedMultiplier;
+    damageMultiplier *= skillEffects.damageMultiplier;
+    fireRateMultiplier *= skillEffects.fireRateMultiplier;
+    damageReduction += skillEffects.damageReductionFlat;
+    sources.push(...skillEffects.sources);
+    const shield = loadout.instances.find((instance) => instance?.equipmentId === 'crystal-shield');
+    if (shield) {
+      const tuning = resolveEquipmentTuning(shield);
+      damageReduction += tuning.shieldDamageReduction;
+      maxHp *= tuning.maxHpMultiplier;
+      moveSpeed *= tuning.moveSpeedMultiplier;
+      sources.push({ stat: 'damage-reduction', source: 'equipment', sourceId: 'crystal-shield', value: tuning.shieldDamageReduction });
+      if (tuning.maxHpMultiplier !== 1) sources.push({ stat: 'max-hp', source: 'equipment', sourceId: 'crystal-shield', value: tuning.maxHpMultiplier - 1 });
+      if (tuning.moveSpeedMultiplier !== 1) sources.push({ stat: 'move-speed', source: 'equipment', sourceId: 'crystal-shield', value: tuning.moveSpeedMultiplier - 1 });
     }
-    if (this.runState.equipmentLoadout.ids.includes('crystal-shield')) {
-      damageReduction += 0.2;
-      sources.push({ stat: 'damage-reduction', source: 'equipment', sourceId: 'crystal-shield', value: 0.2 });
-    }
-    const loadout = this.runState.equipmentLoadout.ids.length > 0
-      ? this.runState.equipmentLoadout
-      : EquipmentLoadout.fromIds(this.runState.selectedEquipment);
     return {
       selectedPet: this.runState.selectedPet,
       selectedEquipment: [...this.runState.selectedEquipment],
@@ -129,13 +148,20 @@ export class RunSession {
         fireRateMultiplier,
         damageReduction: Math.min(0.55, damageReduction),
         luck: pet.luck,
+        healOnKill: skillEffects.healOnKill,
+        lowHealthThreshold: skillEffects.lowHealthThreshold,
+        lowHealthDamageMultiplier: skillEffects.lowHealthDamageMultiplier,
+        equipmentDamageMultipliers: Object.entries(skillEffects.equipmentDamageMultipliers).map(([equipmentId, multiplier]) => ({
+          equipmentId: equipmentId as EquipmentId,
+          multiplier,
+        })),
         sources,
       },
     };
   }
 
-  public get victory(): boolean {
-    return this.runState.victory;
+  public get outcome() {
+    return this.runState.outcome;
   }
 
   public get level(): number {
@@ -188,11 +214,37 @@ export class RunSession {
     return true;
   }
 
-  public startRun(): boolean {
+  public startRun(runSeed?: number): boolean {
     if (this.runState.selectedEquipment.length !== 2) return false;
-    this.runState.resetForNewRun();
+    const stages = ACTIVE_EXPEDITION.stages;
+    this.runState.configureExpedition(
+      stages[stages.length - 1].stage,
+      stages.filter((stage) => stage.canExtract).map((stage) => stage.stage),
+    );
+    this.runState.resetForNewRun(runSeed ?? this.profileState.allocateRunSeed());
     this.runState.equipmentLoadout.resetFromIds(this.runState.selectedEquipment);
     return true;
+  }
+
+  public prepareCombatStage(): number {
+    this.runState.prepareStageRandomStreams();
+    return this.runState.combatSeed;
+  }
+
+  public nextLootRollSeed(): number {
+    return this.runState.nextLootRollSeed();
+  }
+
+  public recordCombatInput(x: number, y: number, deltaSeconds: number): void {
+    this.runState.recordCombatInput(x, y, deltaSeconds);
+  }
+
+  public pauseCombat(): boolean {
+    return this.runState.pauseCombat();
+  }
+
+  public resumeCombat(): boolean {
+    return this.runState.resumeCombat();
   }
 
   public getCombatOptions(seed: number): CombatOptions {
@@ -203,24 +255,33 @@ export class RunSession {
     let damageMultiplier = pet.damageMultiplier;
     let fireRateMultiplier = 1;
     let damageReduction = pet.damageReduction;
-    for (const upgrade of this.runState.upgrades) {
-      if (upgrade === 'volatile-core') {
-        damageMultiplier *= 1.18;
-        maxHp -= 10;
-      } else if (upgrade === 'rapid-servos') {
-        fireRateMultiplier *= 1.16;
-        moveSpeed *= 0.93;
-      } else if (upgrade === 'reinforced-suit') {
-        damageReduction += 0.12;
-        maxHp += 8;
-        damageMultiplier *= 0.92;
-      }
+    const combatInstances = this.runState.equipmentLoadout.instances
+      .filter((instance): instance is NonNullable<typeof instance> => instance !== null);
+    const combatEquipmentIds = combatInstances.map((instance) => instance.equipmentId);
+    const skillEffects = resolveSkillEffects(this.runState.upgrades, combatEquipmentIds);
+    maxHp += skillEffects.maxHpFlat;
+    moveSpeed *= skillEffects.moveSpeedMultiplier;
+    damageMultiplier *= skillEffects.damageMultiplier;
+    fireRateMultiplier *= skillEffects.fireRateMultiplier;
+    damageReduction += skillEffects.damageReductionFlat;
+    const damageReductionWithoutEquipment = Math.min(0.55, damageReduction);
+    const equipmentDefenseSources: NonNullable<CombatOptions['equipmentDefenseSources']> = [];
+    const shield = combatInstances.find((instance) => instance.equipmentId === 'crystal-shield');
+    if (shield) {
+      const tuning = resolveEquipmentTuning(shield);
+      damageReduction += tuning.shieldDamageReduction;
+      maxHp *= tuning.maxHpMultiplier;
+      moveSpeed *= tuning.moveSpeedMultiplier;
+      equipmentDefenseSources.push({
+        equipmentInstanceId: shield.instanceId,
+        equipmentId: shield.equipmentId,
+        damageReduction: tuning.shieldDamageReduction,
+      });
     }
-    if (this.runState.selectedEquipment.includes('crystal-shield')) {
-      damageReduction += 0.2;
-    }
-    const stage = STAGES.find((item) => item.stage === this.runState.stage) ?? STAGES[STAGES.length - 1];
+    const stage = ACTIVE_EXPEDITION.stages.find((item) => item.stage === this.runState.stage)
+      ?? ACTIVE_EXPEDITION.stages[ACTIVE_EXPEDITION.stages.length - 1];
     const difficulty = DIFFICULTIES.find((item) => item.id === this.runState.difficulty) ?? DIFFICULTIES[0];
+    const routeEffects = resolveRouteEffects(route, stage);
     const stageScale = this.runState.mode === 'endless' ? 1 : 1 + (this.runState.stage - 1) * 0.18;
     return {
       seed,
@@ -231,74 +292,111 @@ export class RunSession {
       damageMultiplier,
       fireRateMultiplier,
       damageReduction: Math.min(0.55, damageReduction),
+      damageReductionWithoutEquipment,
+      equipmentDefenseSources,
+      equipmentDamageMultipliers: { ...skillEffects.equipmentDamageMultipliers },
+      healOnKill: skillEffects.healOnKill,
+      lowHealthThreshold: skillEffects.lowHealthThreshold,
+      lowHealthDamageMultiplier: skillEffects.lowHealthDamageMultiplier,
       equipment: this.runState.equipmentLoadout.ids.length > 0
         ? this.runState.equipmentLoadout.ids
         : [...this.runState.selectedEquipment],
-      equipmentProgression: Object.fromEntries(
-        this.runState.equipmentLoadout.instances
-          .filter((instance): instance is NonNullable<typeof instance> => instance !== null)
-          .map((instance) => [instance.equipmentId, {
-            level: instance.level,
-            specialization: instance.specialization,
-            overclocked: instance.overclocked,
-          }]),
-      ),
+      equipmentInstances: combatInstances.map((instance) => ({
+          instanceId: instance.instanceId,
+          equipmentId: instance.equipmentId,
+          level: instance.level,
+          specialization: instance.specialization,
+          overclocked: instance.overclocked,
+        })),
+      equipmentStatsResolved: true,
       enemyHealthMultiplier: route.enemyHealthMultiplier * stageScale * difficulty.enemyHealthMultiplier,
       enemySpeedMultiplier: route.enemySpeedMultiplier * (1 + (this.runState.stage - 1) * 0.05) * difficulty.enemySpeedMultiplier,
       spawnRateMultiplier: route.spawnRateMultiplier * (1 + (this.runState.stage - 1) * 0.09) * difficulty.spawnRateMultiplier,
-      enemyKinds: [...stage.enemyKinds],
-      eliteEverySeconds: stage.eliteChance > 0 ? stage.durationSeconds * (1 - stage.eliteChance) : Number.POSITIVE_INFINITY,
+      experienceMultiplier: routeEffects.experienceMultiplier,
+      healingChanceMultiplier: routeEffects.healingChanceMultiplier,
+      enemyKinds: [...routeEffects.enemyKinds],
+      eliteEverySeconds: routeEffects.eliteEverySeconds,
       boss: stage.boss,
       petId: this.runState.selectedPet,
     };
   }
 
-  public finishCombat(stats: CombatStats, survived: boolean): void {
+  public finishCombat(
+    stats: CombatStats,
+    survived: boolean,
+    report?: Pick<CombatSnapshot, 'damageSources' | 'lastDamage'> & { performance?: CombatPerformanceSnapshot },
+  ): void {
+    const performance = normalizeCombatPerformance(report?.performance);
     if (!survived) {
+      const dominantThreat = report?.damageSources[0] ?? null;
+      const cargoBeforeDefeat = this.runState.cargoHold.contents;
+      const securedCargoRetained = cargoBeforeDefeat.reduce((sum, item) => sum + (item.secure ? item.quantity : 0), 0);
+      const riskCargoLost = cargoBeforeDefeat.reduce((sum, item) => sum + (item.secure ? 0 : item.quantity), 0);
+      this.runState.records.push({
+        stage: this.runState.stage,
+        routeId: this.runState.route,
+        kills: stats.kills,
+        damageTaken: Math.round(stats.damageTaken),
+        cargo: '战败，未回收新物资',
+        outcome: 'defeat',
+        dominantThreat: dominantThreat ? { ...dominantThreat } : null,
+        finalHit: report?.lastDamage ? { ...report.lastDamage } : null,
+        equipmentContributions: normalizeEquipmentContributions(stats),
+        performance,
+        securedCargoRetained,
+        riskCargoLost,
+      });
       this.runState.cargoHold.onDefeat();
       this.runState.cargoCount = this.runState.cargoHold.contents.reduce((sum, item) => sum + item.quantity, 0);
-      this.runState.victory = false;
+      this.runState.outcome = 'defeat';
       this.runState.screen = 'result';
       return;
     }
     const pet = findPet(this.runState.selectedPet);
-    const routeBonus = this.runState.route === 'salvage-field' ? 1 : 0;
+    const route = findRoute(this.runState.route);
     const luckyBonus = pet.luck >= 0.2 && stats.kills >= 8 ? 1 : 0;
-    const cargoGain = 1 + routeBonus + luckyBonus;
-    for (let index = 0; index < cargoGain; index++) {
-      if (this.runState.cargoHold.add('recovered-parts') !== 'full') this.runState.cargoCount += 1;
+    const salvage = resolveRouteSalvage(route, luckyBonus);
+    let cargoGain = 0;
+    for (let index = 0; index < salvage.quantity; index++) {
+      if (this.runState.cargoHold.add(salvage.cargoId) !== 'full') cargoGain += 1;
     }
+    this.runState.cargoCount += cargoGain;
     this.runState.records.push({
       stage: this.runState.stage,
+      routeId: this.runState.route,
       kills: stats.kills,
       damageTaken: Math.round(stats.damageTaken),
-      cargo: cargoGain > 1 ? `密封物资箱 ×${cargoGain}` : '密封物资箱 ×1',
+      outcome: 'cleared',
+      dominantThreat: report?.damageSources[0] ? { ...report.damageSources[0] } : null,
+      finalHit: report?.lastDamage ? { ...report.lastDamage } : null,
+      equipmentContributions: normalizeEquipmentContributions(stats),
+      performance,
+      securedCargoRetained: 0,
+      riskCargoLost: 0,
+      cargo: cargoGain > 0 ? `${salvage.cargoName} ×${cargoGain}` : `${salvage.cargoName} · 货舱已满`,
     });
     if (this.runState.mode === 'endless') {
-      this.runState.victory = true;
+      this.runState.outcome = 'victory';
       this.runState.screen = 'result';
       return;
     }
+    const rewardPriority = ['experience-level-up', 'equipment-chest', 'sealed-cargo'] as const;
+    this.runState.pendingRewards.sort((left, right) => rewardPriority.indexOf(left.kind) - rewardPriority.indexOf(right.kind));
     this.runState.screen = 'settlement';
-  }
-
-  public applyUpgrade(id: UpgradeId): boolean {
-    if (!UPGRADES.some((upgrade) => upgrade.id === id)) return false;
-    this.runState.upgrades.push(id);
-    return true;
   }
 
   public continueFromSettlement(): void {
     if (this.runState.screen !== 'settlement' || this.runState.pendingRewards.length > 0) return;
-    if (this.runState.stage >= 10) {
-      this.runState.victory = true;
+    if (this.runState.stage >= this.runState.finalStage) {
+      this.runState.outcome = 'victory';
       this.runState.screen = 'result';
       return;
     }
-    const routeSeed = this.runState.stage * 7919 + this.runState.records.length * 97;
+    const targetStage = this.runState.stage + 1;
+    const routeSeed = deriveSeed(this.runState.runSeed, targetStage, 'route');
     this.runState.routeSeed = routeSeed;
     this.runState.routeChoices.length = 0;
-    this.runState.routeChoices.push(...new RouteGenerator(routeSeed).choicesForStage(this.runState.stage + 1).map((route) => route.id));
+    this.runState.routeChoices.push(...new RouteGenerator(routeSeed).choicesForStage(targetStage).map((route) => route.id));
     this.runState.screen = 'route';
   }
 
@@ -306,14 +404,41 @@ export class RunSession {
     return this.runState.canExtract();
   }
 
-  public chooseSkill(skillId: SkillId): boolean {
-    if (this.runState.screen !== 'settlement' || this.runState.skillPoints <= 0) return false;
-    if (!UPGRADES.some((upgrade) => upgrade.id === skillId)) return false;
-    const rewardIndex = this.runState.pendingRewards.findIndex((reward) => reward.kind === 'experience-level-up' && reward.choices.includes(skillId));
-    this.runState.skillPoints -= 1;
-    this.runState.upgrades.push(skillId);
-    if (rewardIndex >= 0) this.runState.pendingRewards.splice(rewardIndex, 1);
+  public completeExtraction(): boolean {
+    if (!this.runState.canExtract()) return false;
+    this.runState.outcome = 'extracted';
+    this.runState.screen = 'result';
     return true;
+  }
+
+  public isBossStage(): boolean {
+    return ACTIVE_EXPEDITION.stages.some((stage) => stage.stage === this.runState.stage && stage.boss);
+  }
+
+  public chooseSkill(rewardId: RewardId, skillId: SkillId): boolean {
+    if (this.runState.screen !== 'settlement' || this.runState.skillPoints <= 0) return false;
+    const rewardIndex = this.runState.pendingRewards.findIndex((reward) => reward.id === rewardId && reward.kind === 'experience-level-up');
+    if (rewardIndex < 0) return false;
+    const reward = this.runState.pendingRewards[rewardIndex];
+    if (reward.kind !== 'experience-level-up' || !reward.choices.includes(skillId)) return false;
+    this.runState.upgrades.push(skillId);
+    this.runState.pendingRewards.splice(rewardIndex, 1);
+    return true;
+  }
+
+  public resolveSkillRewardChoice(rewardId: RewardId, skillId: SkillId): SkillRewardResolutionResult {
+    const preview = resolveSkillChoicePreview(skillId, this.buildSnapshot());
+    if (!preview || !this.chooseSkill(rewardId, skillId)) return { status: 'rejected' };
+    return {
+      status: 'resolved',
+      feedback: {
+        skillId,
+        currentStacks: preview.currentStacks,
+        nextStacks: preview.nextStacks,
+        relatedEquipmentIds: [...preview.relatedEquipmentIds],
+        changes: preview.changes.map((change) => ({ ...change })),
+      },
+    };
   }
 
   public gainExperience(amount: number): number[] {
@@ -323,88 +448,322 @@ export class RunSession {
     while (this.runState.experience >= this.runState.experienceToNextLevel()) {
       this.runState.experience -= this.runState.experienceToNextLevel();
       this.runState.level += 1;
-      this.runState.skillPoints += 1;
       levels.push(this.runState.level);
+      this.runState.upgradeSeed = deriveSeed(this.runState.runSeed, this.runState.level, 'upgrade');
+      const equipmentIds = this.runState.equipmentLoadout.ids.length > 0
+        ? this.runState.equipmentLoadout.ids
+        : this.runState.selectedEquipment;
+      const selectedOrOfferedSkills = [
+        ...this.runState.upgrades,
+        ...this.runState.pendingRewards.flatMap((reward) => reward.kind === 'experience-level-up' ? reward.choices : []),
+      ];
+      const choices = resolveSkillChoiceSlots(
+        this.runState.runSeed,
+        this.runState.level,
+        equipmentIds,
+        selectedOrOfferedSkills,
+      ).map((slot) => slot.skillId);
       this.runState.pendingRewards.push({
         id: `skill-level-${this.runState.level}` as import('../contracts/ids').RewardId,
         kind: 'experience-level-up',
-        choices: [...UPGRADES.map((upgrade) => upgrade.id)],
+        choices,
       });
     }
     return levels;
   }
 
   public queueEquipmentReward(offer: EquipmentOffer): void {
-    this.runState.pendingRewards.push({ id: offer.offerId, kind: 'equipment-chest', choices: [...offer.choices], elite: offer.elite });
+    this.runState.pendingRewards.push({
+      id: offer.offerId,
+      kind: 'equipment-chest',
+      choices: [...offer.choices],
+      elite: offer.elite,
+      selectedEquipmentId: null,
+      resolution: 'choose',
+      targetInstanceId: null,
+      previews: offer.choices.map((equipmentId) => ({ ...this.runState.equipmentLoadout.previewAcquire(equipmentId) })),
+    });
   }
 
   public queueCargoReward(offer: LootOffer, elite: boolean): void {
-    this.runState.pendingRewards.push({ id: offer.offerId, kind: 'sealed-cargo', choices: [...offer.choices], elite });
+    this.runState.pendingRewards.push({
+      id: offer.offerId,
+      kind: 'sealed-cargo',
+      choices: [...offer.choices],
+      elite,
+      selectedCargoId: null,
+      resolution: 'choose',
+      previews: [],
+      replacementPreviews: [],
+    });
   }
 
-  public chooseEquipmentReward(rewardId: import('../contracts/ids').RewardId, equipmentId: EquipmentId): boolean {
+  public chooseEquipmentReward(rewardId: import('../contracts/ids').RewardId, equipmentId: EquipmentId): EquipmentRewardChoiceResult {
+    if (this.runState.screen !== 'combat' && this.runState.screen !== 'settlement') return 'rejected';
+    const rewardIndex = this.runState.pendingRewards.findIndex((reward) => reward.id === rewardId && reward.kind === 'equipment-chest');
+    if (rewardIndex < 0) return 'rejected';
+    const reward = this.runState.pendingRewards[rewardIndex];
+    if (reward.kind !== 'equipment-chest' || !reward.choices.includes(equipmentId)) return 'rejected';
+    const preview = this.runState.equipmentLoadout.previewAcquire(equipmentId);
+    if (preview.outcome === 'merged' && preview.targetLevel === 4 && preview.targetInstanceId !== null) {
+      reward.selectedEquipmentId = equipmentId;
+      reward.targetInstanceId = preview.targetInstanceId;
+      reward.resolution = 'overclock';
+      return 'needs-resolution';
+    }
+    const acquired = this.runState.equipmentLoadout.acquire(equipmentId, 'reward');
+    if (acquired === 'added' || acquired === 'merged') {
+      this.runState.pendingRewards.splice(rewardIndex, 1);
+      return 'resolved';
+    }
+    if (preview.outcome === 'rejected') return 'rejected';
+    reward.selectedEquipmentId = equipmentId;
+    reward.targetInstanceId = preview.targetInstanceId;
+    reward.resolution = preview.outcome === 'requires-specialization'
+      ? 'specialize'
+      : preview.outcome === 'maxed'
+        ? 'maxed'
+        : 'replace';
+    return 'needs-resolution';
+  }
+
+  public calibrateEquipmentReward(rewardId: RewardId, equipmentId: EquipmentId, instanceId: number): EquipmentRewardChoiceResult {
+    if (this.runState.screen !== 'combat' && this.runState.screen !== 'settlement') return 'rejected';
+    const rewardIndex = this.runState.pendingRewards.findIndex((reward) => reward.id === rewardId && reward.kind === 'equipment-chest');
+    if (rewardIndex < 0) return 'rejected';
+    const reward = this.runState.pendingRewards[rewardIndex];
+    if (reward.kind !== 'equipment-chest' || reward.resolution !== 'choose' || !reward.choices.includes(equipmentId)) return 'rejected';
+    const target = this.runState.equipmentLoadout.instances.find((instance) => instance?.instanceId === instanceId);
+    if (!target || target.equipmentId !== equipmentId || target.level >= 5) return 'rejected';
+    if (target.level >= 3 && target.specialization === null) {
+      reward.selectedEquipmentId = equipmentId;
+      reward.targetInstanceId = instanceId;
+      reward.resolution = 'specialize';
+      return 'needs-resolution';
+    }
+    if (target.level === 4) {
+      reward.selectedEquipmentId = equipmentId;
+      reward.targetInstanceId = instanceId;
+      reward.resolution = 'overclock';
+      return 'needs-resolution';
+    }
+    if (this.runState.equipmentLoadout.merge(instanceId) !== 'merged') return 'rejected';
+    this.runState.pendingRewards.splice(rewardIndex, 1);
+    return 'resolved';
+  }
+
+  public replaceEquipmentReward(rewardId: RewardId, equipmentId: EquipmentId, slotIndex: number): boolean {
+    if (this.runState.screen !== 'combat' && this.runState.screen !== 'settlement') return false;
     const rewardIndex = this.runState.pendingRewards.findIndex((reward) => reward.id === rewardId && reward.kind === 'equipment-chest');
     if (rewardIndex < 0) return false;
     const reward = this.runState.pendingRewards[rewardIndex];
-    if (reward.kind !== 'equipment-chest' || !reward.choices.includes(equipmentId)) return false;
-    const acquired = this.runState.equipmentLoadout.acquire(equipmentId, 'reward');
-    if (acquired !== 'added' && acquired !== 'merged') return false;
+    if (reward.kind !== 'equipment-chest' || reward.resolution !== 'replace' || reward.selectedEquipmentId !== equipmentId) return false;
+    if (!this.runState.equipmentLoadout.replace(slotIndex, equipmentId)) return false;
     this.runState.pendingRewards.splice(rewardIndex, 1);
     return true;
   }
 
-  public acquireEquipment(equipmentId: EquipmentId): boolean {
+  public specializeEquipmentReward(rewardId: RewardId, equipmentId: EquipmentId, instanceId: number, specialization: 'a' | 'b'): boolean {
     if (this.runState.screen !== 'combat' && this.runState.screen !== 'settlement') return false;
-    return this.runState.equipmentLoadout.acquire(equipmentId) === 'added';
-  }
-
-  public mergeEquipment(instanceId: number): boolean {
-    if (this.runState.screen !== 'combat' && this.runState.screen !== 'settlement') return false;
-    const result = this.runState.equipmentLoadout.merge(instanceId);
-    return result === 'merged';
-  }
-
-  public replaceEquipment(slotIndex: number, equipmentId: EquipmentId): boolean {
-    if (this.runState.screen !== 'combat' && this.runState.screen !== 'settlement') return false;
-    return this.runState.equipmentLoadout.replace(slotIndex, equipmentId);
-  }
-
-  public abandonEquipment(instanceId: number): boolean {
-    if (this.runState.screen !== 'combat' && this.runState.screen !== 'settlement') return false;
-    return this.runState.equipmentLoadout.remove(instanceId);
-  }
-
-  public specializeEquipment(instanceId: number, specialization: 'a' | 'b'): boolean {
-    if (this.runState.screen !== 'combat' && this.runState.screen !== 'settlement') return false;
-    return this.runState.equipmentLoadout.chooseSpecialization(instanceId, specialization);
-  }
-
-  public overclockEquipment(instanceId: number, enabled: boolean): boolean {
-    if (this.runState.screen !== 'combat' && this.runState.screen !== 'settlement') return false;
-    return this.runState.equipmentLoadout.chooseOverclock(instanceId, enabled);
-  }
-
-  public chooseCargo(rewardId: RewardId, cargoId: CargoId, replaceIndex?: number): boolean {
-    if (this.runState.screen !== 'combat' && this.runState.screen !== 'settlement') return false;
-    const rewardIndex = this.runState.pendingRewards.findIndex((reward) => reward.id === rewardId && reward.kind === 'sealed-cargo');
+    const rewardIndex = this.runState.pendingRewards.findIndex((reward) => reward.id === rewardId && reward.kind === 'equipment-chest');
     if (rewardIndex < 0) return false;
     const reward = this.runState.pendingRewards[rewardIndex];
-    if (reward.kind !== 'sealed-cargo' || !reward.choices.includes(cargoId)) return false;
+    if (reward.kind !== 'equipment-chest'
+      || reward.resolution !== 'specialize'
+      || reward.selectedEquipmentId !== equipmentId
+      || reward.targetInstanceId !== instanceId) return false;
+    if (!this.runState.equipmentLoadout.chooseSpecialization(instanceId, specialization)) return false;
+    if (this.runState.equipmentLoadout.merge(instanceId) !== 'merged') return false;
+    this.runState.pendingRewards.splice(rewardIndex, 1);
+    return true;
+  }
+
+  public resolveEquipmentOverclockReward(rewardId: RewardId, equipmentId: EquipmentId, instanceId: number, enabled: boolean): boolean {
+    if (this.runState.screen !== 'combat' && this.runState.screen !== 'settlement') return false;
+    const rewardIndex = this.runState.pendingRewards.findIndex((reward) => reward.id === rewardId && reward.kind === 'equipment-chest');
+    if (rewardIndex < 0) return false;
+    const reward = this.runState.pendingRewards[rewardIndex];
+    if (reward.kind !== 'equipment-chest'
+      || reward.resolution !== 'overclock'
+      || reward.selectedEquipmentId !== equipmentId
+      || reward.targetInstanceId !== instanceId) return false;
+    if (!this.runState.equipmentLoadout.completeLevelFiveChoice(instanceId, enabled)) return false;
+    this.runState.pendingRewards.splice(rewardIndex, 1);
+    return true;
+  }
+
+  public abandonEquipmentReward(rewardId: RewardId): boolean {
+    if (this.runState.screen !== 'combat' && this.runState.screen !== 'settlement') return false;
+    const rewardIndex = this.runState.pendingRewards.findIndex((reward) => reward.id === rewardId && reward.kind === 'equipment-chest');
+    if (rewardIndex < 0) return false;
+    this.runState.pendingRewards.splice(rewardIndex, 1);
+    return true;
+  }
+
+  public resolveEquipmentRewardChoice(rewardId: RewardId, equipmentId: EquipmentId): EquipmentRewardResolutionResult {
+    const preview = this.runState.equipmentLoadout.previewAcquire(equipmentId);
+    const result = this.chooseEquipmentReward(rewardId, equipmentId);
+    if (result !== 'resolved') return { status: result };
+    const slot = preview.outcome === 'added'
+      ? this.runState.equipmentLoadout.instances[preview.targetSlotIndex ?? -1]
+      : this.runState.equipmentLoadout.instances.find((instance) => instance?.instanceId === preview.targetInstanceId);
+    if (!slot) throw new Error('Resolved equipment reward must retain its target instance.');
+    return {
+      status: 'resolved',
+      feedback: preview.outcome === 'added'
+        ? { action: 'added', equipmentId, instanceId: slot.instanceId, slotIndex: preview.targetSlotIndex ?? 0, level: slot.level }
+        : { action: 'calibrated', equipmentId, instanceId: slot.instanceId, slotIndex: this.findEquipmentSlotIndex(slot.instanceId), fromLevel: preview.targetLevel ?? slot.level - 1, toLevel: slot.level },
+    };
+  }
+
+  public resolveEquipmentCalibration(rewardId: RewardId, equipmentId: EquipmentId, instanceId: number): EquipmentRewardResolutionResult {
+    const before = this.runState.equipmentLoadout.instances.find((instance) => instance?.instanceId === instanceId);
+    const result = this.calibrateEquipmentReward(rewardId, equipmentId, instanceId);
+    if (result !== 'resolved') return { status: result };
+    const after = this.runState.equipmentLoadout.instances.find((instance) => instance?.instanceId === instanceId);
+    if (!before || !after) throw new Error('Resolved equipment calibration must retain its target instance.');
+    return {
+      status: 'resolved',
+      feedback: { action: 'calibrated', equipmentId, instanceId, slotIndex: this.findEquipmentSlotIndex(instanceId), fromLevel: before.level, toLevel: after.level },
+    };
+  }
+
+  public resolveEquipmentReplacement(rewardId: RewardId, equipmentId: EquipmentId, slotIndex: number): EquipmentRewardResolutionResult {
+    const before = this.runState.equipmentLoadout.instances[slotIndex];
+    if (!this.replaceEquipmentReward(rewardId, equipmentId, slotIndex)) return { status: 'rejected' };
+    const after = this.runState.equipmentLoadout.instances[slotIndex];
+    if (!before || !after) throw new Error('Resolved equipment replacement must expose both slot states.');
+    return {
+      status: 'resolved',
+      feedback: {
+        action: 'replaced',
+        equipmentId,
+        instanceId: after.instanceId,
+        slotIndex,
+        replacedEquipmentId: before.equipmentId,
+        replacedLevel: before.level,
+      },
+    };
+  }
+
+  public resolveEquipmentSpecialization(
+    rewardId: RewardId,
+    equipmentId: EquipmentId,
+    instanceId: number,
+    specialization: 'a' | 'b',
+  ): EquipmentRewardResolutionResult {
+    if (!this.specializeEquipmentReward(rewardId, equipmentId, instanceId, specialization)) return { status: 'rejected' };
+    const after = this.runState.equipmentLoadout.instances.find((instance) => instance?.instanceId === instanceId);
+    if (!after) throw new Error('Resolved equipment specialization must retain its target instance.');
+    return {
+      status: 'resolved',
+      feedback: { action: 'specialized', equipmentId, instanceId, slotIndex: this.findEquipmentSlotIndex(instanceId), specialization, level: after.level },
+    };
+  }
+
+  public resolveEquipmentLevelFive(
+    rewardId: RewardId,
+    equipmentId: EquipmentId,
+    instanceId: number,
+    enabled: boolean,
+  ): EquipmentRewardResolutionResult {
+    if (!this.resolveEquipmentOverclockReward(rewardId, equipmentId, instanceId, enabled)) return { status: 'rejected' };
+    const after = this.runState.equipmentLoadout.instances.find((instance) => instance?.instanceId === instanceId);
+    if (!after) throw new Error('Resolved level-five equipment choice must retain its target instance.');
+    return {
+      status: 'resolved',
+      feedback: { action: enabled ? 'overclocked' : 'stabilized', equipmentId, instanceId, slotIndex: this.findEquipmentSlotIndex(instanceId), level: after.level },
+    };
+  }
+
+  public resolveEquipmentRewardAbandon(rewardId: RewardId): EquipmentRewardResolutionResult {
+    const reward = this.runState.pendingRewards.find((entry) => entry.id === rewardId && entry.kind === 'equipment-chest');
+    if (!reward || reward.kind !== 'equipment-chest' || !this.abandonEquipmentReward(rewardId)) return { status: 'rejected' };
+    return {
+      status: 'resolved',
+      feedback: { action: 'abandoned', selectedEquipmentId: reward.selectedEquipmentId, candidateEquipmentIds: [...reward.choices] },
+    };
+  }
+
+  public resolveCargoRewardChoice(rewardId: RewardId, cargoId: CargoId, replaceIndex?: number): CargoRewardChoiceResult {
+    if (this.runState.screen !== 'combat' && this.runState.screen !== 'settlement') return { status: 'rejected' };
+    const rewardIndex = this.runState.pendingRewards.findIndex((reward) => reward.id === rewardId && reward.kind === 'sealed-cargo');
+    if (rewardIndex < 0) return { status: 'rejected' };
+    const reward = this.runState.pendingRewards[rewardIndex];
+    if (reward.kind !== 'sealed-cargo' || !reward.choices.includes(cargoId)) return { status: 'rejected' };
+    if (replaceIndex !== undefined && (reward.resolution !== 'replace' || reward.selectedCargoId !== cargoId)) return { status: 'rejected' };
+    const previous = replaceIndex === undefined ? null : this.runState.cargoHold.contents[replaceIndex] ?? null;
+    const replacementPreview = replaceIndex === undefined ? null : this.runState.cargoHold.previewReplace(replaceIndex, cargoId);
     const result = replaceIndex === undefined
       ? this.runState.cargoHold.add(cargoId)
       : this.runState.cargoHold.replace(replaceIndex, cargoId);
-    if (result === 'full') return false;
+    if (result === 'full') {
+      if (replaceIndex === undefined) {
+        reward.selectedCargoId = cargoId;
+        reward.resolution = 'replace';
+        return { status: 'needs-resolution' };
+      }
+      return { status: 'rejected' };
+    }
     this.runState.pendingRewards.splice(rewardIndex, 1);
     this.syncCargoCount();
-    return true;
+    if (replaceIndex !== undefined && previous && replacementPreview && replacementPreview.removedQuantity > 0) {
+      return {
+        status: 'resolved',
+        action: 'replaced',
+        cargoId,
+        addedQuantity: 1,
+        removedCargoId: previous.id,
+        removedQuantity: replacementPreview.removedQuantity,
+      };
+    }
+    return { status: 'resolved', action: result, cargoId, addedQuantity: 1 };
+  }
+
+  public chooseCargo(rewardId: RewardId, cargoId: CargoId, replaceIndex?: number): boolean {
+    return this.resolveCargoRewardChoice(rewardId, cargoId, replaceIndex).status === 'resolved';
+  }
+
+  public resolveCargoRewardAbandon(rewardId: RewardId): CargoRewardAbandonResult {
+    if (this.runState.screen !== 'combat' && this.runState.screen !== 'settlement') return { status: 'rejected' };
+    const rewardIndex = this.runState.pendingRewards.findIndex((reward) => reward.id === rewardId && reward.kind === 'sealed-cargo');
+    if (rewardIndex < 0) return { status: 'rejected' };
+    const reward = this.runState.pendingRewards[rewardIndex];
+    if (reward.kind !== 'sealed-cargo') return { status: 'rejected' };
+    this.runState.pendingRewards.splice(rewardIndex, 1);
+    return { status: 'resolved', selectedCargoId: reward.selectedCargoId, candidateCargoIds: [...reward.choices] };
+  }
+
+  public abandonCargoReward(rewardId: RewardId): boolean {
+    return this.resolveCargoRewardAbandon(rewardId).status === 'resolved';
+  }
+
+  public resolveCargoProtection(slotIndex: number): CargoProtectionResult {
+    if (this.runState.screen !== 'settlement' || this.runState.pendingRewards.length > 0) return { status: 'rejected' };
+    const item = this.runState.cargoHold.contents[slotIndex];
+    if (!item || item.secure || !this.runState.cargoHold.secureCurrentItem(slotIndex)) return { status: 'rejected' };
+    return {
+      status: 'resolved',
+      feedback: {
+        action: 'protected',
+        cargoId: item.id,
+        quantity: 1,
+        freedRiskSlots: item.slots,
+        remainingSecureSlots: this.runState.cargoHold.secureCapacity - this.runState.cargoHold.usedSecureSlots,
+      },
+    };
   }
 
   public protectCargo(slotIndex: number): boolean {
-    return this.runState.cargoHold.secureCurrentItem(slotIndex);
+    return this.resolveCargoProtection(slotIndex).status === 'resolved';
   }
 
   private syncCargoCount(): void {
     this.runState.cargoCount = this.runState.cargoHold.contents.reduce((sum, item) => sum + item.quantity, 0);
+  }
+
+  private findEquipmentSlotIndex(instanceId: number): number {
+    return this.runState.equipmentLoadout.instances.findIndex((instance) => instance?.instanceId === instanceId);
   }
 
   public commitCargoToProfile(): number {
@@ -418,6 +777,7 @@ export class RunSession {
   }
 
   public chooseRoute(id: RouteId): boolean {
+    if (this.runState.screen !== 'route' || !this.runState.routeChoices.includes(id)) return false;
     if (!ROUTES.some((route) => route.id === id)) return false;
     this.runState.route = id;
     this.runState.stage += 1;
@@ -432,4 +792,27 @@ export class RunSession {
   public returnTitle(): void {
     this.runState.screen = 'title';
   }
+}
+
+function normalizeCombatPerformance(performance?: CombatPerformanceSnapshot): CombatPerformanceSnapshot {
+  return {
+    peakEnemyCount: normalizePerformanceCount(performance?.peakEnemyCount),
+    peakProjectileCount: normalizePerformanceCount(performance?.peakProjectileCount),
+    enemyPoolRejections: normalizePerformanceCount(performance?.enemyPoolRejections),
+    projectilePoolRejections: normalizePerformanceCount(performance?.projectilePoolRejections),
+  };
+}
+
+function normalizePerformanceCount(value: number | undefined): number {
+  return Number.isFinite(value) ? Math.max(0, Math.floor(value ?? 0)) : 0;
+}
+
+function normalizeEquipmentContributions(stats: CombatStats): NonNullable<CombatStats['equipmentContributions']> {
+  return (stats.equipmentContributions ?? [])
+    .map((contribution) => ({
+      ...contribution,
+      damage: Math.round(contribution.damage * 10) / 10,
+      preventedDamage: Math.round(contribution.preventedDamage * 10) / 10,
+    }))
+    .sort((left, right) => right.damage - left.damage || right.kills - left.kills || right.hits - left.hits || left.equipmentInstanceId - right.equipmentInstanceId);
 }

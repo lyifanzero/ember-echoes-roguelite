@@ -1,4 +1,4 @@
-import type { ArenaDefinition, StageContractDefinition, StageDefinition } from '../core/contracts/content-schema';
+import type { ArenaDefinition, ExpeditionDefinition, StageContractDefinition, StageDefinition } from '../core/contracts/content-schema';
 
 export const ARENA: Readonly<ArenaDefinition> = Object.freeze({
   width: 960,
@@ -15,7 +15,13 @@ export const A0_CONTRACT: Readonly<StageContractDefinition> = Object.freeze({
   spawnIntervalFloor: 0.55,
 });
 
-export const STAGES: readonly StageDefinition[] = Object.freeze([
+export const A1_EXPEDITION_STAGES: readonly StageDefinition[] = Object.freeze([
+  { stage: 1, name: '初次着陆', ecology: 'flora', rule: 'open', enemyKinds: ['scavenger', 'charger'], durationSeconds: 42, eliteChance: 0, canExtract: false, boss: false, difficulty: 'standard' },
+  { stage: 2, name: '裂隙回收站', ecology: 'machine', rule: 'obstacles', enemyKinds: ['scavenger', 'charger', 'ranger', 'elite'], durationSeconds: 52, eliteChance: 0.3, canExtract: true, boss: false, difficulty: 'standard' },
+  { stage: 3, name: '监守者核心', ecology: 'boss', rule: 'boss', enemyKinds: ['boss'], durationSeconds: 96, eliteChance: 0, canExtract: false, boss: true, difficulty: 'veteran' },
+]);
+
+export const FULL_EXPEDITION_STAGES: readonly StageDefinition[] = Object.freeze([
   { stage: 1, name: '初次着陆', ecology: 'flora', rule: 'open', enemyKinds: ['scavenger', 'charger'], durationSeconds: 42, eliteChance: 0, canExtract: false, boss: false, difficulty: 'standard' },
   { stage: 2, name: '裂隙边缘', ecology: 'machine', rule: 'obstacles', enemyKinds: ['scavenger', 'charger', 'ranger'], durationSeconds: 48, eliteChance: 0, canExtract: false, boss: false, difficulty: 'standard' },
   { stage: 3, name: '失控回收站', ecology: 'reactor', rule: 'hazard', enemyKinds: ['scavenger', 'charger', 'ranger', 'support'], durationSeconds: 54, eliteChance: 0.12, canExtract: true, boss: false, difficulty: 'standard' },
@@ -27,3 +33,18 @@ export const STAGES: readonly StageDefinition[] = Object.freeze([
   { stage: 9, name: '监守外环', ecology: 'relay', rule: 'open', enemyKinds: ['ranger', 'support', 'juggernaut', 'elite'], durationSeconds: 78, eliteChance: 0.4, canExtract: false, boss: false, difficulty: 'nightmare' },
   { stage: 10, name: '监守核心', ecology: 'boss', rule: 'boss', enemyKinds: ['boss'], durationSeconds: 96, eliteChance: 0, canExtract: true, boss: true, difficulty: 'nightmare' },
 ]);
+
+export const A1_EXPEDITION: Readonly<ExpeditionDefinition> = Object.freeze({
+  id: 'a1-three-stage',
+  name: 'A1 三战远征',
+  stages: A1_EXPEDITION_STAGES,
+});
+
+export const FULL_EXPEDITION: Readonly<ExpeditionDefinition> = Object.freeze({
+  id: 'full-ten-stage',
+  name: '完整十关远征',
+  stages: FULL_EXPEDITION_STAGES,
+});
+
+// The playable client uses the A1 contract until the vertical slice passes validation.
+export const ACTIVE_EXPEDITION = A1_EXPEDITION;

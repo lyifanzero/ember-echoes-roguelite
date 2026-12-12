@@ -2,7 +2,10 @@ import { EventKeyboard, EventMouse, EventTouch, input, Input, KeyCode, view } fr
 import type { GameCommand } from '../core/contracts/commands';
 import type { RunSnapshot } from '../core/contracts/snapshots';
 import type { InputState, Vec2Value } from '../core/types';
-import type { ButtonRegion } from '../presentation/UiKit';
+import type { ButtonRegion, DragRegion } from '../presentation/UiKit';
+import { resolveHomeEditHistoryShortcut } from '../core/home/HomeEditShortcut';
+import { resolveEscapeIntent } from '../core/run/CombatPause';
+import { resolvePointerCompletion } from '../core/ui/PointerRelease';
 
 export interface JoystickVisualState {
   visible: boolean;
@@ -12,7 +15,7 @@ export interface JoystickVisualState {
 
 interface InputAdapterOptions {
   getScreen(): RunSnapshot['screen'];
-  hasCombat(): boolean;
+  getHomeEditing(): boolean;
   dispatch(command: GameCommand): void;
   syncScreen(force?: boolean): void;
 }
@@ -20,6 +23,9 @@ interface InputAdapterOptions {
 export class InputAdapter {
   private readonly heldKeys = new Set<KeyCode>();
   private readonly buttons: ButtonRegion[] = [];
+  private readonly dynamicButtons: ButtonRegion[] = [];
+  private readonly dragRegions: DragRegion[] = [];
+  private activeUiDrag: { region: DragRegion; start: Vec2Value; dragged: boolean } | null = null;
   private touchId: number | null = null;
   private pointerSource: 'touch' | 'mouse' | null = null;
   private touchOrigin: Vec2Value = { x: 0, y: 0 };
@@ -36,7 +42,7 @@ export class InputAdapter {
     input.on(Input.EventType.TOUCH_START, this.onTouchStart, this);
     input.on(Input.EventType.TOUCH_MOVE, this.onTouchMove, this);
     input.on(Input.EventType.TOUCH_END, this.onTouchEnd, this);
-    input.on(Input.EventType.TOUCH_CANCEL, this.onTouchEnd, this);
+    input.on(Input.EventType.TOUCH_CANCEL, this.onTouchCancel, this);
     input.on(Input.EventType.MOUSE_DOWN, this.onMouseDown, this);
     input.on(Input.EventType.MOUSE_MOVE, this.onMouseMove, this);
     input.on(Input.EventType.MOUSE_UP, this.onMouseUp, this);
@@ -48,7 +54,7 @@ export class InputAdapter {
     input.off(Input.EventType.TOUCH_START, this.onTouchStart, this);
     input.off(Input.EventType.TOUCH_MOVE, this.onTouchMove, this);
     input.off(Input.EventType.TOUCH_END, this.onTouchEnd, this);
-    input.off(Input.EventType.TOUCH_CANCEL, this.onTouchEnd, this);
+    input.off(Input.EventType.TOUCH_CANCEL, this.onTouchCancel, this);
     input.off(Input.EventType.MOUSE_DOWN, this.onMouseDown, this);
     input.off(Input.EventType.MOUSE_MOVE, this.onMouseMove, this);
     input.off(Input.EventType.MOUSE_UP, this.onMouseUp, this);
@@ -56,13 +62,32 @@ export class InputAdapter {
 
   public resetClickRegions(): void {
     this.buttons.length = 0;
+    this.dynamicButtons.length = 0;
+    this.dragRegions.length = 0;
+    if (this.activeUiDrag) {
+      this.activeUiDrag.region.onCancel?.();
+      this.pointerSource = null;
+      this.touchId = null;
+    }
+    this.activeUiDrag = null;
   }
 
   public addClickRegion(region: ButtonRegion): void {
     this.buttons.push(region);
   }
 
+  public setDynamicClickRegions(regions: readonly ButtonRegion[]): void {
+    this.dynamicButtons.length = 0;
+    this.dynamicButtons.push(...regions);
+  }
+
+  public addDragRegion(region: DragRegion): void {
+    this.dragRegions.push(region);
+  }
+
   public clearPointer(): void {
+    if (this.activeUiDrag) this.activeUiDrag.region.onCancel?.();
+    this.activeUiDrag = null;
     this.pointerSource = null;
     this.touchId = null;
     this.touchInput = { x: 0, y: 0 };
@@ -88,21 +113,36 @@ export class InputAdapter {
 
   private onKeyDown(event: EventKeyboard): void {
     const screen = this.options.getScreen();
-    if (event.keyCode === KeyCode.KEY_R && screen === 'combat') {
-      this.options.dispatch({ type: 'run.restart-stage' });
-      return;
-    }
-    if (event.keyCode === KeyCode.KEY_N && screen === 'combat' && this.options.hasCombat()) {
-      this.options.dispatch({ type: 'run.skip-stage' });
-      this.options.syncScreen(true);
-      return;
-    }
-    if (event.keyCode === KeyCode.ESCAPE && screen !== 'combat') {
-      this.options.dispatch({ type: 'screen.open', screen: 'title' });
-      this.options.syncScreen(true);
-      return;
-    }
+    const repeated = this.heldKeys.has(event.keyCode);
     this.heldKeys.add(event.keyCode);
+    if (event.keyCode === KeyCode.ESCAPE) {
+      if (repeated) return;
+      const intent = resolveEscapeIntent(screen);
+      this.clearPointer();
+      if (intent === 'ignore') return;
+      this.options.dispatch(intent === 'pause-combat'
+        ? { type: 'combat.pause' }
+        : intent === 'resume-combat'
+          ? { type: 'combat.resume' }
+          : intent === 'back-preparation'
+            ? { type: 'screen.back-preparation' }
+            : intent === 'back-pet-select'
+              ? { type: 'screen.open', screen: 'pet-select' }
+              : { type: 'screen.open', screen: 'title' });
+      this.options.syncScreen(true);
+      return;
+    }
+    const shortcut = resolveHomeEditHistoryShortcut({
+      editing: screen === 'home' && this.options.getHomeEditing(),
+      control: this.heldKeys.has(KeyCode.CTRL_LEFT) || this.heldKeys.has(KeyCode.CTRL_RIGHT),
+      shift: this.heldKeys.has(KeyCode.SHIFT_LEFT) || this.heldKeys.has(KeyCode.SHIFT_RIGHT),
+      repeated,
+      key: event.keyCode === KeyCode.KEY_Z ? 'z' : event.keyCode === KeyCode.KEY_Y ? 'y' : 'other',
+    });
+    if (!shortcut) return;
+    this.clearPointer();
+    this.options.dispatch({ type: shortcut === 'undo' ? 'home.edit-undo' : 'home.edit-redo' });
+    this.options.syncScreen(true);
   }
 
   private onKeyUp(event: EventKeyboard): void {
@@ -112,9 +152,15 @@ export class InputAdapter {
   private onTouchStart(event: EventTouch): void {
     if (this.pointerSource !== null) return;
     const location = event.getUILocation();
+    const position = this.screenToArena(location);
     if (this.options.getScreen() !== 'combat') {
-      const position = this.screenToArena(location);
+      if (this.beginUiDrag(position, 'touch', event.getID())) return;
       this.handleUiClick(position);
+      this.lastUiTouchAt = Date.now();
+      this.lastUiTouchPosition = position;
+      return;
+    }
+    if (this.handleUiClick(position)) {
       this.lastUiTouchAt = Date.now();
       this.lastUiTouchPosition = position;
       return;
@@ -127,12 +173,19 @@ export class InputAdapter {
   private onTouchMove(event: EventTouch): void {
     if (event.getID() !== this.touchId) return;
     const location = event.getUILocation();
+    if (this.activeUiDrag) {
+      this.moveUiDrag(this.screenToArena(location));
+      return;
+    }
     this.movePointer(location.x, location.y);
   }
 
   private onTouchEnd(event: EventTouch): void {
-    if (this.pointerSource !== 'touch' || event.getID() !== this.touchId) return;
-    this.clearPointer();
+    this.completePointer('touch', event.getID(), false, this.screenToArena(event.getUILocation()));
+  }
+
+  private onTouchCancel(event: EventTouch): void {
+    this.completePointer('touch', event.getID(), true, this.screenToArena(event.getUILocation()));
   }
 
   private onMouseDown(event: EventMouse): void {
@@ -141,9 +194,11 @@ export class InputAdapter {
     const position = this.screenToArena(location);
     if (this.isSyntheticMouseClick(position)) return;
     if (this.options.getScreen() !== 'combat') {
+      if (this.beginUiDrag(position, 'mouse', null)) return;
       this.handleUiClick(position);
       return;
     }
+    if (this.handleUiClick(position)) return;
     this.pointerSource = 'mouse';
     this.beginPointer(location.x, location.y);
   }
@@ -151,25 +206,100 @@ export class InputAdapter {
   private onMouseMove(event: EventMouse): void {
     if (this.pointerSource !== 'mouse') return;
     const location = event.getUILocation();
+    if (this.activeUiDrag) {
+      this.moveUiDrag(this.screenToArena(location));
+      return;
+    }
     this.movePointer(location.x, location.y);
   }
 
   private onMouseUp(event: EventMouse): void {
-    if (this.pointerSource === 'mouse' && event.getButton() === EventMouse.BUTTON_LEFT) this.clearPointer();
+    if (event.getButton() !== EventMouse.BUTTON_LEFT) return;
+    this.completePointer('mouse', null, false, this.screenToArena(event.getUILocation()));
   }
 
-  private handleUiClick(position: Vec2Value): void {
-    for (let index = this.buttons.length - 1; index >= 0; index--) {
-      const button = this.buttons[index];
+  private beginUiDrag(position: Vec2Value, source: 'touch' | 'mouse', touchId: number | null): boolean {
+    for (let index = this.dragRegions.length - 1; index >= 0; index--) {
+      const region = this.dragRegions[index];
+      if (!region.enabled || Math.abs(position.x - region.x) > region.width / 2 || Math.abs(position.y - region.y) > region.height / 2) continue;
+      this.activeUiDrag = { region, start: { ...position }, dragged: false };
+      this.pointerSource = source;
+      this.touchId = touchId;
+      return true;
+    }
+    return false;
+  }
+
+  private moveUiDrag(position: Vec2Value): void {
+    if (!this.activeUiDrag) return;
+    const dx = position.x - this.activeUiDrag.start.x;
+    const dy = position.y - this.activeUiDrag.start.y;
+    if (!this.activeUiDrag.dragged && dx * dx + dy * dy >= 8 * 8) this.activeUiDrag.dragged = true;
+    if (this.activeUiDrag.dragged) this.activeUiDrag.region.onMove?.(position);
+  }
+
+  private finishUiDrag(position: Vec2Value): void {
+    if (!this.activeUiDrag) return;
+    const active = this.activeUiDrag;
+    this.activeUiDrag = null;
+    this.pointerSource = null;
+    this.touchId = null;
+    if (active.dragged) active.region.onDrop(position);
+    else active.region.onTap();
+  }
+
+  private cancelUiDrag(): void {
+    const active = this.activeUiDrag;
+    this.activeUiDrag = null;
+    this.pointerSource = null;
+    this.touchId = null;
+    this.touchInput = { x: 0, y: 0 };
+    active?.region.onCancel?.();
+  }
+
+  private completePointer(
+    source: 'touch' | 'mouse',
+    touchId: number | null,
+    cancelled: boolean,
+    position: Vec2Value,
+  ): void {
+    const completion = resolvePointerCompletion({
+      ownerSource: this.pointerSource,
+      ownerTouchId: this.touchId,
+      eventSource: source,
+      eventTouchId: touchId,
+      cancelled,
+      dragActive: this.activeUiDrag !== null,
+      dragged: this.activeUiDrag?.dragged ?? false,
+    });
+    if (completion === 'ignore') return;
+    if (completion === 'cancel-drag') this.cancelUiDrag();
+    else if (completion === 'tap-drag' || completion === 'drop-drag') this.finishUiDrag(position);
+    else this.clearPointer();
+    if (source === 'touch' && completion !== 'release-movement') {
+      this.lastUiTouchAt = Date.now();
+      this.lastUiTouchPosition = position;
+    }
+  }
+
+  private handleUiClick(position: Vec2Value): boolean {
+    if (this.activateButton(this.buttons, position)) return true;
+    return this.activateButton(this.dynamicButtons, position);
+  }
+
+  private activateButton(buttons: readonly ButtonRegion[], position: Vec2Value): boolean {
+    for (let index = buttons.length - 1; index >= 0; index--) {
+      const button = buttons[index];
       if (
         button.enabled
         && Math.abs(position.x - button.x) <= button.width / 2
         && Math.abs(position.y - button.y) <= button.height / 2
       ) {
-        button.action();
-        return;
+        button.action(position);
+        return true;
       }
     }
+    return false;
   }
 
   private isSyntheticMouseClick(position: Vec2Value): boolean {

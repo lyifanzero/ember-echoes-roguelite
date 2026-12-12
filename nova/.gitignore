@@ -1,0 +1,9 @@
+test/*.jpg
+test/inspect.cjs
+!test/title.jpg
+!test/crew.jpg
+!test/live-1-power.jpg
+!test/live-end.jpg
+!test/wish.jpg
+!test/route.jpg
+!test/fuse.jpg

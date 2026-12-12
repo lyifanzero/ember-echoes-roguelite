@@ -5,7 +5,8 @@ import type { CombatWorld } from '../CombatWorld';
 
 export class MovementSystem {
   public static update(world: CombatWorld, dt: number, input: InputState): void {
-    world.updatePetMovement(input, dt);
+    const previousX = world.player.x;
+    const previousY = world.player.y;
     const direction = normalized(input);
     world.player.x = clamp(
       world.player.x + direction.x * world.moveSpeed * dt,
@@ -17,5 +18,8 @@ export class MovementSystem {
       -ARENA.height / 2 + ARENA.margin,
       ARENA.height / 2 - ARENA.margin,
     );
+    const dx = world.player.x - previousX;
+    const dy = world.player.y - previousY;
+    world.updatePetMovement(Math.sqrt(dx * dx + dy * dy), dt);
   }
 }

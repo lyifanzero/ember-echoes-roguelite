@@ -1,4 +1,4 @@
-import { defaultSave, parseSave } from '../core/profile/SaveMigration';
+import { CURRENT_SAVE_VERSION, defaultSave, parseSave } from '../core/profile/SaveMigration';
 import type { ProfileSave, SaveEnvelope, SettingsSave } from '../core/contracts/save-schema';
 
 export interface KeyValueStorage {
@@ -22,7 +22,7 @@ export class LocalSaveAdapter {
   public save(profile: ProfileSave, settings: SettingsSave): boolean {
     if (!this.storage) return false;
     try {
-      const envelope: SaveEnvelope = { version: 2, profile, settings };
+      const envelope: SaveEnvelope = { version: CURRENT_SAVE_VERSION, profile, settings };
       this.storage.setItem(LocalSaveAdapter.key, JSON.stringify(envelope));
       return true;
     } catch {

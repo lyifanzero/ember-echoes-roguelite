@@ -1,6 +1,8 @@
 # A1 纵向切片
 
-> 状态：这是 A1 目标合同，不代表当前全部通过。当前客户端已有页面与战斗骨架，但经验/技能、装备箱与合并、精英宝箱、货舱选择、三宠物规则、真实音频和 Cocos Web 构建仍未形成完整闭环。实际差距与执行顺序以 `DELEGATION_PLAN.md` 为准。
+> 本文件保留旧 A1 合同与运行说明。重构后的产品范围和验收依据分别见 [`../docs/A1_VERTICAL_SLICE_SPEC.md`](../docs/A1_VERTICAL_SLICE_SPEC.md) 与 [`../docs/TECHNICAL_IMPLEMENTATION.md`](../docs/TECHNICAL_IMPLEMENTATION.md)。
+
+> 状态：这是早期 A1 目标合同，不代表当前完成度。文中部分缺口后来已有核心实现，但尚未按新 A1 规格完成完整验收；当前状态以 `../docs/TECHNICAL_IMPLEMENTATION.md` 的基线和 `../docs/DEVELOPMENT_ROADMAP.md` 为准。
 
 当前 Cocos 客户端已从 A0 单场战斗灰盒推进到 A1 产品流程骨架。
 

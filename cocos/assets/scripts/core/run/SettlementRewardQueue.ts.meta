@@ -1,0 +1,13 @@
+{
+  "ver": "4.0.24",
+  "importer": "typescript",
+  "imported": true,
+  "uuid": "4e28dc70-2d65-4bfd-9e4b-3d71b0956a42",
+  "files": [],
+  "subMetas": {},
+  "userData": {
+    "moduleId": "project:///assets/scripts/core/run/SettlementRewardQueue.js",
+    "importerSettings": 7,
+    "simulateGlobals": []
+  }
+}

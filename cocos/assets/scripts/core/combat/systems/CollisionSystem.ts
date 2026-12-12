@@ -8,7 +8,13 @@ export class CollisionSystem {
       const touchRadius = enemy.radius + world.player.radius;
       if (enemy.contactCooldown <= 0 && distanceSquared(enemy, world.player) <= touchRadius * touchRadius) {
         enemy.contactCooldown = 0.7;
-        world.damagePlayer(enemy.contactDamage);
+        world.damagePlayer(enemy.contactDamage, {
+          kind: (enemy.kind === 'charger' || enemy.kind === 'elite') && enemy.phase === 'dash' ? 'charger-dash' : 'contact',
+          enemyId: enemy.id,
+          enemyKind: enemy.kind,
+          x: enemy.x,
+          y: enemy.y,
+        });
       }
     });
   }
@@ -19,7 +25,13 @@ export class CollisionSystem {
         const hitRadius = world.player.radius + projectile.radius;
         if (distanceSquared(world.player, projectile) <= hitRadius * hitRadius) {
           world.projectiles.release(projectile);
-          world.damagePlayer(projectile.damage);
+          world.damagePlayer(projectile.damage, {
+            kind: projectile.playerDamageKind ?? 'enemy-projectile',
+            enemyId: projectile.sourceId || null,
+            enemyKind: projectile.sourceEnemyKind,
+            x: projectile.x,
+            y: projectile.y,
+          });
         }
         return;
       }
@@ -35,7 +47,33 @@ export class CollisionSystem {
       if (projectile.pierceRemaining <= 0) world.projectiles.release(projectile);
       else projectile.pierceRemaining -= 1;
       world.stats.hits++;
-      world.damageEnemy(hitEnemy, projectile.damage, projectile.weaponId, projectile.sourceId);
+      world.damageEnemy(hitEnemy, projectile.damage, projectile.weaponId, projectile.sourceId, projectile.equipmentInstanceId);
+      if (projectile.splashRadius > 0 && projectile.splashDamageMultiplier > 0) {
+        const center = { x: hitEnemy.x, y: hitEnemy.y };
+        world.events.push({
+          type: 'equipment-effect',
+          effect: 'fracture-blast',
+          equipmentId: projectile.weaponId,
+          equipmentInstanceId: projectile.equipmentInstanceId,
+          x: center.x,
+          y: center.y,
+          targetX: center.x,
+          targetY: center.y,
+          radius: projectile.splashRadius,
+        });
+        const splashTargets: Array<typeof hitEnemy> = [];
+        world.enemies.forEachActive((enemy) => {
+          if (enemy.id === hitEnemy.id) return;
+          const radius = projectile.splashRadius + enemy.radius;
+          if (distanceSquared(enemy, center) <= radius * radius) splashTargets.push(enemy);
+        });
+        for (const enemy of splashTargets) {
+          if (!enemy.active) continue;
+          world.stats.hits++;
+          world.damageEnemy(enemy, projectile.damage * projectile.splashDamageMultiplier, projectile.weaponId, projectile.sourceId, projectile.equipmentInstanceId);
+        }
+      }
+      if (projectile.sourceId > 0) world.registerEquipmentImpact(projectile.weaponId);
     });
   }
 
@@ -43,13 +81,15 @@ export class CollisionSystem {
     if (!world.equipment.has(STAR_RING_BLADE.id)) return;
     const blades = world.getOrbitBlades();
     world.enemies.forEachActive((enemy) => {
-      if (enemy.orbitHitCooldown > 0) {
-        return;
-      }
-      const hitRadius = enemy.radius + STAR_RING_BLADE.bladeRadius;
-      if (blades.some((blade) => distanceSquared(enemy, blade) <= hitRadius * hitRadius)) {
-        enemy.orbitHitCooldown = STAR_RING_BLADE.repeatHitInterval;
-        world.damageEnemy(enemy, STAR_RING_BLADE.damage * world.damageMultiplier * world.weaponDamageMultiplier(STAR_RING_BLADE.id), STAR_RING_BLADE.id, 0);
+      for (const blade of blades) {
+        if ((enemy.orbitHitCooldowns[blade.equipmentInstanceId] ?? 0) > 0) continue;
+        const hitRadius = enemy.radius + blade.bladeRadius;
+        if (distanceSquared(enemy, blade) <= hitRadius * hitRadius) {
+          enemy.orbitHitCooldown = blade.repeatHitInterval;
+          enemy.orbitHitCooldowns[blade.equipmentInstanceId] = blade.repeatHitInterval;
+          world.damageEnemy(enemy, blade.damage, STAR_RING_BLADE.id, 0, blade.equipmentInstanceId);
+          if (!enemy.active) break;
+        }
       }
     });
   }

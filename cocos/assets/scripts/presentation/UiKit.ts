@@ -2,6 +2,7 @@ import { Color, Graphics, Label, Node, UITransform } from 'cc';
 import type { GameCommand } from '../core/contracts/commands';
 import type { AppSnapshot } from '../core/contracts/snapshots';
 import type { PetId } from '../core/contracts/ids';
+import { MIN_TOUCH_TARGET_HEIGHT } from '../core/ui/TouchTarget';
 
 export interface ButtonRegion {
   x: number;
@@ -9,11 +10,24 @@ export interface ButtonRegion {
   width: number;
   height: number;
   enabled: boolean;
-  action: () => void;
+  action: (position: { x: number; y: number }) => void;
+}
+
+export interface DragRegion {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  enabled: boolean;
+  onTap(): void;
+  onDrop(position: { x: number; y: number }): void;
+  onMove?(position: { x: number; y: number }): void;
+  onCancel?(): void;
 }
 
 export interface PresentationLayers {
   worldGraphics: Graphics;
+  homeGraphics: Graphics;
   uiRoot: Node;
 }
 
@@ -21,7 +35,7 @@ export interface UiRenderContext {
   snapshot: AppSnapshot;
   worldGraphics: Graphics;
   uiRoot: Node;
-  upgradeAppliedThisSettlement: boolean;
+  diagnosticCopyState: 'idle' | 'copying' | 'copied' | 'failed';
   addText(
     text: string,
     x: number,
@@ -33,11 +47,13 @@ export interface UiRenderContext {
     align: 'left' | 'center' | 'right',
   ): Label;
   addButton(text: string, x: number, y: number, width: number, height: number, enabled: boolean, action: () => void, style: 'primary' | 'secondary' | 'ghost'): void;
-  addClickRegion(x: number, y: number, width: number, height: number, enabled: boolean, action: () => void): void;
+  addClickRegion(x: number, y: number, width: number, height: number, enabled: boolean, action: (position: { x: number; y: number }) => void): void;
+  addDragRegion(region: DragRegion): void;
   drawPanel(x: number, y: number, width: number, height: number, stroke: Color, fill: Color): void;
   addSectionTitle(eyebrow: string, title: string, subtitle: string): void;
   drawPetPortrait(x: number, y: number, petId: PetId, radius: number): void;
   dispatch(command: GameCommand): void;
+  copyDiagnostics(text: string): void;
   syncScreen(force?: boolean): void;
 }
 
@@ -83,8 +99,10 @@ export class UiKit {
     transform.setContentSize(width, height);
     const world = this.createLayer(parent, 'A1 World', width, height);
     const worldGraphics = world.addComponent(Graphics);
+    const home = this.createLayer(parent, 'H1 Home', width, height);
+    const homeGraphics = home.addComponent(Graphics);
     const uiRoot = this.createLayer(parent, 'A1 UI', width, height);
-    return { worldGraphics, uiRoot };
+    return { worldGraphics, homeGraphics, uiRoot };
   }
 
   public static createLayer(parent: Node, name: string, width: number, height: number): Node {
@@ -165,7 +183,7 @@ export class UiKit {
     graphics.rect(x - width / 2, y - height / 2, width, height);
     graphics.stroke();
     context.addText(text, x, y, 14, width - 12, height - 8, enabled ? PALETTE.ink : PALETTE.muted, 'center');
-    context.addClickRegion(x, y, width, height, enabled, action);
+    context.addClickRegion(x, y, width, Math.max(MIN_TOUCH_TARGET_HEIGHT, height), enabled, action);
   }
 
   public static drawMenuBackdrop(graphics: Graphics, width: number, height: number): void {

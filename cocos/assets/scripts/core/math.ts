@@ -38,3 +38,25 @@ export class SeededRandom {
     return min + (max - min) * this.next();
   }
 }
+
+export type RandomStreamId = 'run' | 'route' | 'combat' | 'loot' | 'upgrade';
+
+/** Stable 32-bit seed derivation. A stream can change without consuming another stream. */
+export function deriveSeed(baseSeed: number, index: number, stream: RandomStreamId): number {
+  let hash = (baseSeed ^ 0x811c9dc5) >>> 0;
+  hash = Math.imul(hash ^ (index >>> 0), 0x01000193) >>> 0;
+  for (let offset = 0; offset < stream.length; offset++) {
+    hash = Math.imul(hash ^ stream.charCodeAt(offset), 0x01000193) >>> 0;
+  }
+  return hash === 0 ? 0x5eeda0 : hash;
+}
+
+/** Adds one quantized input sample to a compact deterministic replay digest. */
+export function appendInputDigest(previous: number, x: number, y: number, deltaSeconds: number): number {
+  let hash = previous >>> 0;
+  for (const value of [x, y, deltaSeconds]) {
+    const quantized = Math.round(value * 1_000_000) >>> 0;
+    hash = Math.imul(hash ^ quantized, 0x01000193) >>> 0;
+  }
+  return hash;
+}

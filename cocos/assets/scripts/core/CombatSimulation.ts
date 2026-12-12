@@ -35,6 +35,8 @@ export class CombatSimulation {
     }
     const dt = clamp(deltaTime, 0, 0.05);
     this.world.stats.elapsed += dt;
+    this.world.updatePrimaryTarget(dt);
+    this.world.updateEnemyArrivalReadability(dt);
     this.world.player.invulnerability = Math.max(0, this.world.player.invulnerability - dt);
     MovementSystem.update(this.world, dt, input);
     SpawnSystem.update(this.world, dt);
@@ -50,7 +52,7 @@ export class CombatSimulation {
   }
 
   public spawnEnemy(kind: EnemyKind, x: number, y: number): EnemyState | null {
-    return this.world.spawnEnemy(kind, x, y);
+    return this.world.spawnEnemy(kind, x, y, false);
   }
 
   public damageEnemy(enemyId: number, damage: number, weaponId: EquipmentId = 'ember-repeater', sourceId = 0): boolean {
@@ -82,6 +84,10 @@ export class CombatSimulation {
 
   public healPlayer(amount: number): number {
     return this.world.healPlayer(amount);
+  }
+
+  public damagePlayer(amount: number): void {
+    this.world.damagePlayer(amount);
   }
 
   public sampleRepeaterDamage(): number {

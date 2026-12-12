@@ -1,5 +1,7 @@
 # Cocos 开发差距审计与执行计划
 
+> 历史审计：本文件基于 2026-07-31 的 `fd5f67f`，之后经验、掉落、宠物规则、HUD、音频、输入和构建已有新增实现。当前实施顺序以 [`../docs/DEVELOPMENT_ROADMAP.md`](../docs/DEVELOPMENT_ROADMAP.md) 为准，本文件仅用于追溯当时差距与任务来源。
+
 > 更新日期：2026-07-31
 >
 > 审计基线：`codex/game-00-architecture` / `fd5f67f`

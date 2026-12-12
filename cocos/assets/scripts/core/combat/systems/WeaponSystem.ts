@@ -11,17 +11,18 @@ import {
 } from '../../../content/content-registry';
 import { distanceSquared, normalized } from '../../math';
 import type { CombatWorld } from '../CombatWorld';
+import { resolveEquipmentTuning, type CombatEquipmentRuntime } from '../EquipmentSpecialization';
 
 export class WeaponSystem {
   public static updateEmitters(world: CombatWorld, dt: number): void {
-    this.updateRepeater(world, dt);
-    this.updateTwinArc(world, dt);
-    this.updatePulseCoil(world, dt);
-    this.updateTurrets(world, dt);
-    this.updateRailgun(world, dt);
-    this.updateShotgun(world, dt);
-    this.updateSprayer(world, dt);
-    this.updateArcCoil(world, dt);
+    world.getEquipmentInstances(EMBER_REPEATER.id).forEach((instance) => this.updateRepeater(world, instance, dt));
+    world.getEquipmentInstances(TWIN_ARC.id).forEach((instance) => this.updateTwinArc(world, instance, dt));
+    world.getEquipmentInstances(PULSE_COIL.id).forEach((instance) => this.updatePulseCoil(world, instance, dt));
+    world.getEquipmentInstances(SENTRY_NODE.id).forEach((instance) => this.updateTurrets(world, instance, dt));
+    world.getEquipmentInstances(RIFT_RAILGUN.id).forEach((instance) => this.updateRailgun(world, instance, dt));
+    world.getEquipmentInstances(SLAG_SHOTGUN.id).forEach((instance) => this.updateShotgun(world, instance, dt));
+    world.getEquipmentInstances(FORGE_SPRAYER.id).forEach((instance) => this.updateSprayer(world, instance, dt));
+    world.getEquipmentInstances(ARC_COIL.id).forEach((instance) => this.updateArcCoil(world, instance, dt));
   }
 
   public static moveProjectiles(world: CombatWorld, dt: number): void {
@@ -36,98 +37,183 @@ export class WeaponSystem {
   }
 
   public static updateOrbitAngle(world: CombatWorld, dt: number): void {
-    if (!world.equipment.has(STAR_RING_BLADE.id)) return;
-    world.orbitAngle = (world.orbitAngle + STAR_RING_BLADE.angularSpeed * dt) % (Math.PI * 2);
+    for (const instance of world.getEquipmentInstances(STAR_RING_BLADE.id)) {
+      const tuning = resolveEquipmentTuning(instance);
+      instance.orbitAngle = (instance.orbitAngle + STAR_RING_BLADE.angularSpeed * tuning.orbitSpeedMultiplier * dt) % (Math.PI * 2);
+    }
   }
 
-  private static updateRepeater(world: CombatWorld, dt: number): void {
-    if (!world.equipment.has(EMBER_REPEATER.id)) return;
-    world.shootCooldown -= dt;
-    if (world.shootCooldown > 0) {
+  private static updateRepeater(world: CombatWorld, instance: CombatEquipmentRuntime, dt: number): void {
+    instance.cooldown -= dt;
+    if (instance.cooldown > 0) {
       return;
     }
     const target = world.findNearestEnemy(EMBER_REPEATER.range);
     if (!target) {
-      world.shootCooldown = 0;
+      instance.cooldown = 0;
       return;
     }
-    const projectile = world.fireProjectile(
+    const tuning = resolveEquipmentTuning(instance);
+    const projectile = this.tagProjectile(world.fireProjectile(
       world.player,
       target,
       EMBER_REPEATER.id,
       0,
       EMBER_REPEATER.projectileSpeed,
-      world.sampleRepeaterDamage(),
+      world.sampleRepeaterDamage(instance),
       EMBER_REPEATER.projectileLife,
       EMBER_REPEATER.projectileRadius,
-    );
+    ), instance);
     if (projectile) {
-      world.shootCooldown = EMBER_REPEATER.attackInterval / (world.fireRateMultiplier * world.weaponFireRateMultiplier(EMBER_REPEATER.id));
+      world.registerPlayerPrimaryTarget(target.id, EMBER_REPEATER.id);
+      world.registerCatAttack(EMBER_REPEATER.id);
+      if (tuning.secondaryTargetDamageMultiplier > 0) {
+        const secondary = world.findNearestEnemyFromExcept(world.player, EMBER_REPEATER.range, new Set([target.id]));
+        if (secondary) {
+          this.tagProjectile(world.fireProjectile(
+            world.player,
+            secondary,
+            EMBER_REPEATER.id,
+            0,
+            EMBER_REPEATER.projectileSpeed,
+            world.sampleRepeaterDamage(instance) * tuning.secondaryTargetDamageMultiplier,
+            EMBER_REPEATER.projectileLife,
+            EMBER_REPEATER.projectileRadius,
+          ), instance);
+        }
+      }
+      if (world.consumeRabbitRepeat(EMBER_REPEATER.id)) {
+        this.tagProjectile(world.fireProjectile(
+          world.player,
+          target,
+          EMBER_REPEATER.id,
+          0,
+          EMBER_REPEATER.projectileSpeed,
+          world.sampleRepeaterDamage(instance),
+          EMBER_REPEATER.projectileLife,
+          EMBER_REPEATER.projectileRadius,
+        ), instance);
+      }
+      instance.cooldown = EMBER_REPEATER.attackInterval * tuning.attackIntervalMultiplier / (world.fireRateMultiplier * world.weaponFireRateMultiplier(instance));
     }
   }
 
-  private static updateTwinArc(world: CombatWorld, dt: number): void {
-    if (!world.equipment.has(TWIN_ARC.id)) return;
-    world.twinCooldown -= dt;
-    if (world.twinCooldown > 0) return;
+  private static updateTwinArc(world: CombatWorld, instance: CombatEquipmentRuntime, dt: number): void {
+    instance.cooldown -= dt;
+    if (instance.cooldown > 0) return;
     const target = world.findNearestEnemy(TWIN_ARC.range);
     if (!target) return;
     const direction = normalized({ x: target.x - world.player.x, y: target.y - world.player.y });
     const perpendicular = { x: -direction.y, y: direction.x };
+    const tuning = resolveEquipmentTuning(instance);
+    const shotCount = 2 + tuning.projectileCountBonus;
+    const excluded = new Set<number>();
     let fired = false;
-    for (const side of [-1, 1]) {
+    for (let index = 0; index < shotCount; index++) {
+      const side = shotCount === 1 ? 0 : -1 + (index * 2) / (shotCount - 1);
       const origin = {
         x: world.player.x + perpendicular.x * TWIN_ARC.muzzleOffset * side,
         y: world.player.y + perpendicular.y * TWIN_ARC.muzzleOffset * side,
       };
-      const shot = world.fireProjectile(
+      const shotTarget = tuning.distinctTargets
+        ? world.findNearestEnemyFromExcept(world.player, TWIN_ARC.range, excluded) ?? target
+        : target;
+      excluded.add(shotTarget.id);
+      const shot = this.tagProjectile(world.fireProjectile(
         origin,
-        target,
+        shotTarget,
         TWIN_ARC.id,
         0,
         TWIN_ARC.projectileSpeed,
-        TWIN_ARC.damage * world.damageMultiplier * world.weaponDamageMultiplier(TWIN_ARC.id),
+        TWIN_ARC.damage * world.damageMultiplier * world.weaponDamageMultiplier(instance),
         TWIN_ARC.projectileLife,
         TWIN_ARC.projectileRadius,
-      );
+      ), instance);
       fired ||= shot !== null;
     }
-    if (fired) world.twinCooldown = TWIN_ARC.attackInterval / (world.fireRateMultiplier * world.weaponFireRateMultiplier(TWIN_ARC.id));
+    if (fired) {
+      world.registerPlayerPrimaryTarget(target.id, TWIN_ARC.id);
+      world.registerCatAttack(TWIN_ARC.id);
+      if (world.consumeRabbitRepeat(TWIN_ARC.id)) {
+        for (const side of [-1, 1]) {
+          const origin = {
+            x: world.player.x + perpendicular.x * TWIN_ARC.muzzleOffset * side,
+            y: world.player.y + perpendicular.y * TWIN_ARC.muzzleOffset * side,
+          };
+          this.tagProjectile(world.fireProjectile(
+            origin,
+            target,
+            TWIN_ARC.id,
+            0,
+            TWIN_ARC.projectileSpeed,
+            TWIN_ARC.damage * world.damageMultiplier * world.weaponDamageMultiplier(instance),
+            TWIN_ARC.projectileLife,
+            TWIN_ARC.projectileRadius,
+          ), instance);
+        }
+      }
+      instance.cooldown = TWIN_ARC.attackInterval * tuning.attackIntervalMultiplier / (world.fireRateMultiplier * world.weaponFireRateMultiplier(instance));
+    }
   }
 
-  private static updatePulseCoil(world: CombatWorld, dt: number): void {
-    if (!world.equipment.has(PULSE_COIL.id)) return;
-    world.pulseCooldown -= dt;
-    if (world.pulseCooldown > 0) return;
+  private static updatePulseCoil(world: CombatWorld, instance: CombatEquipmentRuntime, dt: number): void {
+    const tuning = resolveEquipmentTuning(instance);
+    if (instance.echoDelay > 0) {
+      instance.echoDelay -= dt;
+      if (instance.echoDelay <= 0) this.firePulse(world, instance, tuning.echoDamageMultiplier);
+    }
+    instance.cooldown -= dt;
+    if (instance.cooldown > 0) return;
+    if (!this.firePulse(world, instance, 1)) return;
+    if (tuning.echoDamageMultiplier > 0) instance.echoDelay = 0.34;
+    instance.cooldown = PULSE_COIL.attackInterval * tuning.attackIntervalMultiplier / (world.fireRateMultiplier * world.weaponFireRateMultiplier(instance));
+  }
+
+  private static firePulse(world: CombatWorld, instance: CombatEquipmentRuntime, damageScale: number): boolean {
+    const tuning = resolveEquipmentTuning(instance);
     let hit = false;
     world.enemies.forEachActive((enemy) => {
-      const range = PULSE_COIL.radius + enemy.radius;
+      const range = PULSE_COIL.radius * tuning.radiusMultiplier + enemy.radius;
       if (distanceSquared(enemy, world.player) <= range * range) {
-        world.damageEnemy(enemy, PULSE_COIL.damage * world.damageMultiplier * world.weaponDamageMultiplier(PULSE_COIL.id), PULSE_COIL.id, 0);
+        world.damageEnemy(enemy, PULSE_COIL.damage * damageScale * world.damageMultiplier * world.weaponDamageMultiplier(instance), PULSE_COIL.id, 0, instance.instanceId);
         hit = true;
       }
     });
     if (hit) {
       world.events.push({ type: 'shot', x: world.player.x, y: world.player.y, weaponId: PULSE_COIL.id, sourceId: 0, faction: 'player' });
-      world.pulseCooldown = PULSE_COIL.attackInterval / (world.fireRateMultiplier * world.weaponFireRateMultiplier(PULSE_COIL.id));
+      world.events.push({
+        type: 'equipment-effect',
+        effect: 'pulse-wave',
+        equipmentId: PULSE_COIL.id,
+        equipmentInstanceId: instance.instanceId,
+        x: world.player.x,
+        y: world.player.y,
+        targetX: world.player.x,
+        targetY: world.player.y,
+        radius: PULSE_COIL.radius * tuning.radiusMultiplier,
+      });
     }
+    return hit;
   }
 
-  private static updateTurrets(world: CombatWorld, dt: number): void {
-    if (!world.equipment.has(SENTRY_NODE.id)) return;
-    world.deployCooldown -= dt;
-    if (world.deployCooldown <= 0 && world.turrets.length < SENTRY_NODE.maximumCount) {
+  private static updateTurrets(world: CombatWorld, instance: CombatEquipmentRuntime, dt: number): void {
+    const tuning = resolveEquipmentTuning(instance);
+    instance.cooldown -= dt;
+    const instanceTurrets = world.turrets.filter((turret) => turret.equipmentInstanceId === instance.instanceId);
+    if (instance.cooldown <= 0 && instanceTurrets.length < tuning.turretMaximumCount) {
       world.turrets.push({
         id: world.nextEntityId++,
+        equipmentInstanceId: instance.instanceId,
         x: world.player.x,
         y: world.player.y,
         cooldown: 0.15,
-        remainingLife: SENTRY_NODE.lifetime,
+        remainingLife: SENTRY_NODE.lifetime * tuning.turretLifetimeMultiplier,
       });
-      world.deployCooldown = SENTRY_NODE.deployInterval;
+      instance.cooldown = SENTRY_NODE.deployInterval * tuning.deployIntervalMultiplier;
     }
     for (let index = world.turrets.length - 1; index >= 0; index--) {
       const turret = world.turrets[index];
+      if (turret.equipmentInstanceId !== instance.instanceId) continue;
       turret.remainingLife -= dt;
       turret.cooldown -= dt;
       if (turret.remainingLife <= 0) {
@@ -135,99 +221,159 @@ export class WeaponSystem {
         continue;
       }
       if (turret.cooldown > 0) continue;
-      const target = world.findNearestEnemyFrom(turret, SENTRY_NODE.range);
+      const target = world.findNearestEnemyFrom(turret, SENTRY_NODE.range * tuning.rangeMultiplier);
       if (!target) continue;
-      const shot = world.fireProjectile(
+      const shot = this.tagProjectile(world.fireProjectile(
         turret,
         target,
         SENTRY_NODE.id,
         turret.id,
         SENTRY_NODE.projectileSpeed,
-        SENTRY_NODE.damage * world.damageMultiplier * world.weaponDamageMultiplier(SENTRY_NODE.id),
+        SENTRY_NODE.damage * world.damageMultiplier * world.weaponDamageMultiplier(instance),
         0.9,
         4,
-      );
+      ), instance);
       if (shot) {
-        world.registerEquipmentTrigger(SENTRY_NODE.id);
-        turret.cooldown = SENTRY_NODE.attackInterval / (world.fireRateMultiplier * world.weaponFireRateMultiplier(SENTRY_NODE.id));
+        shot.damage *= world.dogEquipmentDamageMultiplier(SENTRY_NODE.id);
+        turret.cooldown = SENTRY_NODE.attackInterval / (world.fireRateMultiplier * world.weaponFireRateMultiplier(instance));
       }
     }
   }
 
-  private static updateRailgun(world: CombatWorld, dt: number): void {
-    if (!world.equipment.has(RIFT_RAILGUN.id)) return;
-    world.railgunCooldown -= dt;
-    if (world.railgunCooldown > 0) return;
-    const target = world.findNearestEnemy(RIFT_RAILGUN.range);
+  private static updateRailgun(world: CombatWorld, instance: CombatEquipmentRuntime, dt: number): void {
+    instance.cooldown -= dt;
+    if (instance.cooldown > 0) return;
+    const tuning = resolveEquipmentTuning(instance);
+    const target = world.findNearestEnemy(RIFT_RAILGUN.range * tuning.rangeMultiplier);
     if (!target) return;
-    const shot = world.fireProjectile(world.player, target, RIFT_RAILGUN.id, 0, RIFT_RAILGUN.projectileSpeed, RIFT_RAILGUN.damage * world.damageMultiplier * world.weaponDamageMultiplier(RIFT_RAILGUN.id), RIFT_RAILGUN.projectileLife, RIFT_RAILGUN.projectileRadius);
+    const shot = this.tagProjectile(world.fireProjectile(world.player, target, RIFT_RAILGUN.id, 0, RIFT_RAILGUN.projectileSpeed * tuning.projectileSpeedMultiplier, RIFT_RAILGUN.damage * world.damageMultiplier * world.weaponDamageMultiplier(instance), RIFT_RAILGUN.projectileLife, RIFT_RAILGUN.projectileRadius * tuning.projectileRadiusMultiplier), instance);
     if (shot) {
-      shot.pierceRemaining = RIFT_RAILGUN.pierce;
-      world.railgunCooldown = RIFT_RAILGUN.attackInterval / (world.fireRateMultiplier * world.weaponFireRateMultiplier(RIFT_RAILGUN.id));
+      world.registerPlayerPrimaryTarget(target.id, RIFT_RAILGUN.id);
+      world.registerCatAttack(RIFT_RAILGUN.id);
+      shot.pierceRemaining = Math.max(0, RIFT_RAILGUN.pierce + tuning.pierceBonus);
+      shot.splashRadius = tuning.splashRadius;
+      shot.splashDamageMultiplier = tuning.splashDamageMultiplier;
+      shot.equipmentInstanceId = instance.instanceId;
+      if (world.consumeRabbitRepeat(RIFT_RAILGUN.id)) {
+        const echo = this.tagProjectile(world.fireProjectile(world.player, target, RIFT_RAILGUN.id, 0, RIFT_RAILGUN.projectileSpeed * tuning.projectileSpeedMultiplier, RIFT_RAILGUN.damage * world.damageMultiplier * world.weaponDamageMultiplier(instance), RIFT_RAILGUN.projectileLife, RIFT_RAILGUN.projectileRadius * tuning.projectileRadiusMultiplier), instance);
+        if (echo) {
+          echo.pierceRemaining = Math.max(0, RIFT_RAILGUN.pierce + tuning.pierceBonus);
+          echo.splashRadius = tuning.splashRadius;
+          echo.splashDamageMultiplier = tuning.splashDamageMultiplier;
+          echo.equipmentInstanceId = instance.instanceId;
+        }
+      }
+      instance.cooldown = RIFT_RAILGUN.attackInterval * tuning.attackIntervalMultiplier / (world.fireRateMultiplier * world.weaponFireRateMultiplier(instance));
     }
   }
 
-  private static updateShotgun(world: CombatWorld, dt: number): void {
-    if (!world.equipment.has(SLAG_SHOTGUN.id)) return;
-    world.shotgunCooldown -= dt;
-    if (world.shotgunCooldown > 0) return;
-    const target = world.findNearestEnemy(SLAG_SHOTGUN.range);
+  private static updateShotgun(world: CombatWorld, instance: CombatEquipmentRuntime, dt: number): void {
+    instance.cooldown -= dt;
+    if (instance.cooldown > 0) return;
+    const tuning = resolveEquipmentTuning(instance);
+    const effectiveRange = SLAG_SHOTGUN.range * tuning.rangeMultiplier;
+    const target = world.findNearestEnemy(effectiveRange);
     if (!target) return;
     const base = Math.atan2(target.y - world.player.y, target.x - world.player.x);
+    const pelletCount = Math.max(1, SLAG_SHOTGUN.pelletCount + tuning.projectileCountBonus);
     let fired = false;
-    for (let index = 0; index < SLAG_SHOTGUN.pelletCount; index++) {
-      const offset = index - (SLAG_SHOTGUN.pelletCount - 1) / 2;
-      const angle = base + offset * SLAG_SHOTGUN.spread;
-      const shotTarget = { x: world.player.x + Math.cos(angle) * SLAG_SHOTGUN.range, y: world.player.y + Math.sin(angle) * SLAG_SHOTGUN.range };
-      const shot = world.fireProjectile(world.player, shotTarget, SLAG_SHOTGUN.id, 0, SLAG_SHOTGUN.projectileSpeed, SLAG_SHOTGUN.damage * world.damageMultiplier * world.weaponDamageMultiplier(SLAG_SHOTGUN.id), SLAG_SHOTGUN.projectileLife, SLAG_SHOTGUN.projectileRadius);
+    for (let index = 0; index < pelletCount; index++) {
+      const offset = index - (pelletCount - 1) / 2;
+      const angle = base + offset * SLAG_SHOTGUN.spread * tuning.spreadMultiplier;
+      const shotTarget = { x: world.player.x + Math.cos(angle) * effectiveRange, y: world.player.y + Math.sin(angle) * effectiveRange };
+      const shot = this.tagProjectile(world.fireProjectile(world.player, shotTarget, SLAG_SHOTGUN.id, 0, SLAG_SHOTGUN.projectileSpeed, SLAG_SHOTGUN.damage * world.damageMultiplier * world.weaponDamageMultiplier(instance), SLAG_SHOTGUN.projectileLife * tuning.rangeMultiplier, SLAG_SHOTGUN.projectileRadius), instance);
+      if (shot) {
+        shot.pierceRemaining = Math.max(0, tuning.pierceBonus);
+        shot.equipmentInstanceId = instance.instanceId;
+      }
       fired ||= shot !== null;
     }
-    if (fired) world.shotgunCooldown = SLAG_SHOTGUN.attackInterval / (world.fireRateMultiplier * world.weaponFireRateMultiplier(SLAG_SHOTGUN.id));
+    if (fired) {
+      world.registerPlayerPrimaryTarget(target.id, SLAG_SHOTGUN.id);
+      instance.cooldown = SLAG_SHOTGUN.attackInterval * tuning.attackIntervalMultiplier / (world.fireRateMultiplier * world.weaponFireRateMultiplier(instance));
+    }
   }
 
-  private static updateSprayer(world: CombatWorld, dt: number): void {
-    if (!world.equipment.has(FORGE_SPRAYER.id)) return;
-    world.sprayerCooldown -= dt;
-    if (world.sprayerCooldown > 0) return;
-    const target = world.findNearestEnemy(FORGE_SPRAYER.range);
+  private static updateSprayer(world: CombatWorld, instance: CombatEquipmentRuntime, dt: number): void {
+    instance.cooldown -= dt;
+    if (instance.cooldown > 0) return;
+    const tuning = resolveEquipmentTuning(instance);
+    const effectiveRange = FORGE_SPRAYER.range * tuning.rangeMultiplier;
+    const target = world.findNearestEnemy(effectiveRange);
     if (!target) return;
     const targetAngle = Math.atan2(target.y - world.player.y, target.x - world.player.x);
+    world.registerPlayerPrimaryTarget(target.id, FORGE_SPRAYER.id);
     let hit = false;
     world.enemies.forEachActive((enemy) => {
       const distance = Math.sqrt(distanceSquared(enemy, world.player));
-      if (distance > FORGE_SPRAYER.range) return;
+      if (distance > effectiveRange) return;
       const angle = Math.atan2(enemy.y - world.player.y, enemy.x - world.player.x);
       const delta = Math.atan2(Math.sin(angle - targetAngle), Math.cos(angle - targetAngle));
-      if (Math.abs(delta) <= FORGE_SPRAYER.cone) {
-        world.damageEnemy(enemy, FORGE_SPRAYER.damage * world.damageMultiplier * world.weaponDamageMultiplier(FORGE_SPRAYER.id), FORGE_SPRAYER.id, 0);
+      if (Math.abs(delta) <= FORGE_SPRAYER.cone * tuning.coneMultiplier) {
+        world.damageEnemy(enemy, FORGE_SPRAYER.damage * world.damageMultiplier * world.weaponDamageMultiplier(instance), FORGE_SPRAYER.id, 0, instance.instanceId);
         hit = true;
       }
     });
     if (hit) {
       world.events.push({ type: 'shot', x: world.player.x, y: world.player.y, weaponId: FORGE_SPRAYER.id, sourceId: 0, faction: 'player' });
-      world.sprayerCooldown = FORGE_SPRAYER.attackInterval / (world.fireRateMultiplier * world.weaponFireRateMultiplier(FORGE_SPRAYER.id));
+      world.events.push({
+        type: 'equipment-effect',
+        effect: 'flame-cone',
+        equipmentId: FORGE_SPRAYER.id,
+        equipmentInstanceId: instance.instanceId,
+        x: world.player.x,
+        y: world.player.y,
+        targetX: world.player.x + Math.cos(targetAngle) * effectiveRange,
+        targetY: world.player.y + Math.sin(targetAngle) * effectiveRange,
+        radius: FORGE_SPRAYER.cone * tuning.coneMultiplier,
+      });
+      instance.cooldown = FORGE_SPRAYER.attackInterval * tuning.attackIntervalMultiplier / (world.fireRateMultiplier * world.weaponFireRateMultiplier(instance));
     }
   }
 
-  private static updateArcCoil(world: CombatWorld, dt: number): void {
-    if (!world.equipment.has(ARC_COIL.id)) return;
-    world.arcCooldown -= dt;
-    if (world.arcCooldown > 0) return;
-    let current = world.findNearestEnemy(ARC_COIL.range);
+  private static updateArcCoil(world: CombatWorld, instance: CombatEquipmentRuntime, dt: number): void {
+    instance.cooldown -= dt;
+    if (instance.cooldown > 0) return;
+    const tuning = resolveEquipmentTuning(instance);
+    const effectiveRange = ARC_COIL.range * tuning.rangeMultiplier;
+    let current = world.findNearestEnemy(effectiveRange);
     if (!current) return;
+    const firstTarget = { id: current.id, x: current.x, y: current.y };
+    world.registerPlayerPrimaryTarget(firstTarget.id, ARC_COIL.id);
     const hitIds = new Set<number>();
-    let damage = ARC_COIL.damage * world.damageMultiplier * world.weaponDamageMultiplier(ARC_COIL.id);
+    let damage = ARC_COIL.damage * world.damageMultiplier * world.weaponDamageMultiplier(instance);
     let hit = false;
-    for (let jump = 0; jump < ARC_COIL.jumps && current; jump++) {
+    const maximumJumps = Math.max(1, ARC_COIL.jumps + tuning.chainJumpsBonus);
+    const falloff = tuning.chainFalloff ?? ARC_COIL.falloff;
+    for (let jump = 0; jump < maximumJumps && current; jump++) {
       hitIds.add(current.id);
-      world.damageEnemy(current, damage, ARC_COIL.id, 0);
+      world.damageEnemy(current, damage, ARC_COIL.id, 0, instance.instanceId);
       hit = true;
-      current = world.findNearestEnemyFromExcept(current, ARC_COIL.range, hitIds);
-      damage *= ARC_COIL.falloff;
+      current = world.findNearestEnemyFromExcept(current, effectiveRange, hitIds);
+      damage *= falloff;
     }
     if (hit) {
       world.events.push({ type: 'shot', x: world.player.x, y: world.player.y, weaponId: ARC_COIL.id, sourceId: 0, faction: 'player' });
-      world.arcCooldown = ARC_COIL.attackInterval / (world.fireRateMultiplier * world.weaponFireRateMultiplier(ARC_COIL.id));
+      world.events.push({
+        type: 'equipment-effect',
+        effect: 'arc-discharge',
+        equipmentId: ARC_COIL.id,
+        equipmentInstanceId: instance.instanceId,
+        x: world.player.x,
+        y: world.player.y,
+        targetX: firstTarget.x,
+        targetY: firstTarget.y,
+        radius: effectiveRange,
+      });
+      instance.cooldown = ARC_COIL.attackInterval / (world.fireRateMultiplier * world.weaponFireRateMultiplier(instance));
     }
+  }
+
+  private static tagProjectile(
+    projectile: ReturnType<CombatWorld['fireProjectile']>,
+    instance: CombatEquipmentRuntime,
+  ): ReturnType<CombatWorld['fireProjectile']> {
+    if (projectile) projectile.equipmentInstanceId = instance.instanceId;
+    return projectile;
   }
 }

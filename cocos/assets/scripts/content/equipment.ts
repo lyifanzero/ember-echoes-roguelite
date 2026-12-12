@@ -8,6 +8,7 @@ export const EQUIPMENT: readonly EquipmentDefinition[] = Object.freeze([
     attackLanguage: '自动锁敌 · 稳定单射',
     description: '精确朝最近敌人射击；精准只改变伤害下限。',
     tradeoff: '稳定，但清群较慢',
+    families: ['precision'],
   },
   {
     id: 'star-ring-blade',
@@ -16,6 +17,7 @@ export const EQUIPMENT: readonly EquipmentDefinition[] = Object.freeze([
     attackLanguage: '实体环绕 · 近距切割',
     description: '两枚实体刃围绕宠物旋转，接触敌人时持续造成伤害。',
     tradeoff: '伤害直接，但需要贴近风险',
+    families: ['close-area'],
   },
   {
     id: 'twin-arc',
@@ -24,6 +26,7 @@ export const EQUIPMENT: readonly EquipmentDefinition[] = Object.freeze([
     attackLanguage: '双发齐射 · 目标压制',
     description: '从身体两侧同时射出精准弹丸，适合对抗厚血目标。',
     tradeoff: '爆发更高，攻击间隔更长',
+    families: ['precision'],
   },
   {
     id: 'pulse-coil',
@@ -32,6 +35,7 @@ export const EQUIPMENT: readonly EquipmentDefinition[] = Object.freeze([
     attackLanguage: '周期脉冲 · 近身清场',
     description: '周期释放扩散电弧，对身边多个敌人同时造成伤害。',
     tradeoff: '清群优秀，对远处目标无效',
+    families: ['close-area'],
   },
   {
     id: 'crystal-shield',
@@ -40,6 +44,7 @@ export const EQUIPMENT: readonly EquipmentDefinition[] = Object.freeze([
     attackLanguage: '外置护盾 · 伤害缓冲',
     description: '占用一个外置装备槽，降低受到的接触伤害。',
     tradeoff: '生存提高，但少一件攻击武器',
+    families: ['defense'],
   },
   {
     id: 'sentry-node',
@@ -48,6 +53,7 @@ export const EQUIPMENT: readonly EquipmentDefinition[] = Object.freeze([
     attackLanguage: '定点部署 · 区域控制',
     description: '定时在当前位置展开炮塔，独立锁定附近目标。',
     tradeoff: '阵地战强，频繁转场时收益下降',
+    families: ['deployment'],
   },
   {
     id: 'rift-railgun',
@@ -56,6 +62,7 @@ export const EQUIPMENT: readonly EquipmentDefinition[] = Object.freeze([
     attackLanguage: '超远程贯穿 · 重炮充能',
     description: '自动锁定高威胁目标并贯穿沿途敌人。',
     tradeoff: '充能慢，害怕侧翼包围',
+    families: ['precision'],
   },
   {
     id: 'slag-shotgun',
@@ -64,6 +71,7 @@ export const EQUIPMENT: readonly EquipmentDefinition[] = Object.freeze([
     attackLanguage: '近距离爆发 · 扇面清群',
     description: '向最近目标方向发射扇面弹丸。',
     tradeoff: '距离增加后效率快速下降',
+    families: ['close-area'],
   },
   {
     id: 'forge-sprayer',
@@ -72,6 +80,7 @@ export const EQUIPMENT: readonly EquipmentDefinition[] = Object.freeze([
     attackLanguage: '短程持续 · 火焰压制',
     description: '持续追踪近处敌群，维持站位即可输出。',
     tradeoff: '瞬间爆发和远程处理较弱',
+    families: ['close-area'],
   },
   {
     id: 'arc-coil',
@@ -80,6 +89,7 @@ export const EQUIPMENT: readonly EquipmentDefinition[] = Object.freeze([
     attackLanguage: '连锁电弧 · 密集清场',
     description: '从最近目标开始在附近敌人间跳跃。',
     tradeoff: '附近目标不足时浪费跃迁次数',
+    families: ['close-area'],
   },
 ]);
 
